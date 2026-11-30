@@ -223,6 +223,8 @@ test('pedal signs: each Ped. timed like a note onset, held until the next lift a
   });
   assert.deepEqual(a.pedalExtras, [{ atMs: 1070, heldMs: 920 }]);
   assert.equal(a.pedalReceived, true);
+  // Every press, matched or not, for the line of where the pedal was down.
+  assert.deepEqual(a.pedalDown.map((d) => d.on), [...rec].filter((e) => e.type === 'pedal' && e.down).map((e) => e.t));
 
   // Lifted far from the * (here 2 beats early): still a measured duration, not an extra.
   const early = align(s, [...perform(s), { type: 'pedal', down: true, t: 0 }, { type: 'pedal', down: false, t: 1000 }], 1, { maxOffsetBeats: 0.3 }, marks);

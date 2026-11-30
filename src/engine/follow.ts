@@ -33,7 +33,7 @@ export function analyseFollow(
   for (const ev of recording) wait.handle(ev);
   const done = wait.completions;
   const pedalReceived = recording.some((e) => e.type === 'pedal');
-  if (done.length === 0) return { notes: [], extras: [], pedals: [], pedalExtras: [], pedalReceived };
+  if (done.length === 0) return { notes: [], extras: [], pedals: [], pedalExtras: [], pedalReceived, pedalDown: [] };
 
   // The clock, chord by chord: each chord's expected real time; the first is
   // an anchor only, a bar's first chord all outside the criterion is timed and
@@ -119,5 +119,5 @@ export function analyseFollow(
     if (press) p.deltaMs = press.lateMs - p.mark.t / speed;
   }
 
-  return { notes, extras, pedals, pedalExtras, pedalReceived };
+  return { notes, extras, pedals, pedalExtras, pedalReceived, pedalDown: mapped.map(({ on, off }) => ({ on, off })) };
 }

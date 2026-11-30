@@ -10,6 +10,15 @@ export type CursorPos = { system: number; x: number; top: number; bottom: number
 
 type Box = { left: number; right: number; top: number; bottom: number };
 
+// x at time t along points of one line, in time order.
+function xAt(pts: Point[], t: number): number {
+  if (t <= pts[0].t) return pts[0].x;
+  let i = 1;
+  while (i < pts.length - 1 && pts[i].t < t) i++;
+  const a = pts[i - 1], b = pts[i];
+  return b.t > a.t ? a.x + ((b.x - a.x) * Math.min(1, (t - a.t) / (b.t - a.t))) : b.x;
+}
+
 export class CursorMap {
   readonly systems: SystemBox[] = [];
   private points: Point[] = [];
@@ -79,6 +88,27 @@ export class CursorMap {
     }
     // Same time: the end of one line comes before the start of the next.
     this.points.sort((a, b) => a.t - b.t || Number(!!b.lineEnd) - Number(!!a.lineEnd));
+  }
+
+  // A stretch of score time [t0, t1] as one piece per line it crosses, with
+  // where it starts and ends on that line. With repeats a line is crossed more
+  // than once: each pass is its own run of points.
+  segments(t0: number, t1: number): { system: number; x0: number; x1: number }[] {
+    const out: { system: number; x0: number; x1: number }[] = [];
+    let run: Point[] = [];
+    const flush = () => {
+      if (run.length) {
+        const a = Math.max(t0, run[0].t), b = Math.min(t1, run.at(-1)!.t);
+        if (b > a) out.push({ system: run[0].system, x0: xAt(run, a), x1: xAt(run, b) });
+      }
+      run = [];
+    };
+    for (const p of this.points) {
+      if (run.length && p.system !== run[0].system) flush();
+      run.push(p);
+    }
+    flush();
+    return out;
   }
 
   position(t: number): CursorPos | undefined {

@@ -27,6 +27,7 @@ export type PedalMark = {
   down: boolean;
   t: number;          // score ms at 1.0×
   beatMs: number;     // one beat at this mark, at 1.0×
+  line?: boolean;     // drawn as a bracket line (notched at a change), not Ped. / *
 };
 
 export type Staff = 1 | 2;   // 1 = right hand (upper staff), 2 = left hand

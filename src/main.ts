@@ -1,5 +1,6 @@
 import './style.css';
 import { fetchBundled, fetchManifest, layoutScore, loadScore, type ScoreEntry } from './score/load.ts';
+import { drawBracket, hasBracket, overlay, pedalRows } from './score/pedalLines.ts';
 import { bookPlace, naturalCompare } from './score/meta.ts';
 import type { ScoreTiming } from './score/timeline.ts';
 import { CursorMap } from './score/cursor.ts';
@@ -873,7 +874,16 @@ async function layout(mine?: number) {
   laidOutWidth = width;
   noteEls = new Map([...score.querySelectorAll('g.note')].map((el) => [el.id, el]));
   cursorMap = new CursorMap(score, timing);
-  review.attach(noteEls, cursorMap);
+  // A pedal bracket is ours to draw (verovio's would show only its first).
+  const bracket = hasBracket(timing.pedals);
+  score.classList.toggle('pedal-bracket', bracket);
+  const rows = pedalRows(score, cursorMap, bracket);
+  if (bracket) {
+    const svg = overlay(score, 'bracket');
+    drawBracket(svg, timing.pedals, timing.endMs, cursorMap, rows);
+    score.append(svg);
+  }
+  review.attach(noteEls, cursorMap, rows);
   followedSystem = null;
   paint();
 }

@@ -126,15 +126,6 @@ export function outside(n: PlayedNote, s: ReviewSettings, c: Context): 'early' |
   return pct < 0 ? 'early' : 'late';
 }
 
-// A pedalled span, like a note: the Ped. sign on the timing ramp (when the
-// pedal went down), the * on the duration ramp (how long it stayed down).
-// Grey where there's no measurement.
-const pedalTimingPos = (p: PlayedPedal, s: ReviewSettings, c: Context) => (timingScale(pedalTiming(p, c).pct, s) + 1) / 2;
-const pedalHeldPos = (p: PlayedPedal, s: ReviewSettings) => p.durationPct! / s.durationMax;
-export const pedalColor = (p: PlayedPedal, sign: 'down' | 'up', s: ReviewSettings, c: Context) => {
-  if (sign === 'down') return p.deltaMs === undefined ? NOT_MEASURED : ramp(RAMP, pedalTimingPos(p, s, c));
-  return p.durationPct === undefined ? NOT_MEASURED : ramp(RAMP, pedalHeldPos(p, s));
-};
 
 // Every played note, positioned on the same [0, 1] axis as the layer's ramp:
 // a strip plot to draw directly over it, one row per hand where the layer
@@ -153,20 +144,14 @@ function distribution(a: Alignment, s: ReviewSettings, c: Context): DistRow[] {
 
 const signed = (x: number, digits = 0) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${Math.abs(x).toFixed(digits)}`;
 
-// The layer's ramps, each with its strip plot above it: two for "pedal" (down
-// timing, held duration), one for the others.
+// The layer's ramps, each with its strip plot above it. None for "pedal": it
+// shows the pedal as a line on the score, not as colours.
 export type Panel = { legend: Legend; rows: DistRow[] };
 
 export function panels(a: Alignment, s: ReviewSettings, c: Context): Panel[] {
   switch (s.layer) {
-    case 'pedal': {
-      const pos = (f: (p: PlayedPedal) => number | undefined) =>
-        a.pedals.flatMap((p) => { const x = f(p); return x === undefined ? [] : [clamp01(x)]; });
-      return [
-        { legend: legend('timing', s, c), rows: [{ label: 'Ped', xs: pos((p) => (p.deltaMs === undefined ? undefined : pedalTimingPos(p, s, c))) }] },
-        { legend: legend('duration', s, c), rows: [{ label: 'held', xs: pos((p) => (p.durationPct === undefined ? undefined : pedalHeldPos(p, s))) }] },
-      ];
-    }
+    case 'pedal':
+      return [];
     case 'notes':
       return [{ legend: legend('timing', s, c), rows: distribution(a, s, c) }];
     default:
@@ -313,20 +298,19 @@ export function describe(n: PlayedNote, s: ReviewSettings, c: Context): string {
   return parts.join(' · ');
 }
 
-// A pedalled span, from its Ped. or its * sign. A change sign is both: the
-// span it ends, then the one it starts.
-const held = (p: PlayedPedal) => (p.heldMs === undefined
-  ? 'still down' : `held ${p.heldMs.toFixed(0)} ms (${p.durationPct?.toFixed(0) ?? '—'} %)`);
-
-export function describePedal(ends: PlayedPedal | undefined, starts: PlayedPedal | undefined, c: Context): string {
-  const parts: string[] = [];
-  if (ends) parts.push(ends.atMs === undefined ? 'pedal up (*) · pedal wasn\'t down' : `pedal up (*) · ${held(ends)}`);
-  if (starts) {
-    if (starts.atMs === undefined) parts.push('pedal down (Ped.) · missed');
-    else {
-      const t = pedalTiming(starts, c);
-      parts.push(`pedal down (Ped.) · ${signed(t.ms)} ms (${signed(t.pct)} % of beat)`);
-      if (!starts.end) parts.push(held(starts));
+// One written pedal span, for the tap popover: when the pedal went down, how
+// long it stayed down, and when it came up against where the score lifts it
+// (re-centered, like the down).
+export function describePedal(p: PlayedPedal, c: Context): string {
+  if (p.atMs === undefined) return 'pedal didn\'t go down';
+  const t = pedalTiming(p, c);
+  const parts = [`pedal down ${signed(t.ms)} ms (${signed(t.pct)} % of beat)`];
+  if (p.heldMs === undefined) parts.push('still down');
+  else {
+    parts.push(`held ${p.heldMs.toFixed(0)} ms${p.durationPct === undefined ? '' : ` (${p.durationPct.toFixed(0)} % of the written span)`}`);
+    if (p.end) {
+      const up = p.atMs + p.heldMs - c.biasMs - p.end.t / c.speed;
+      parts.push(`up ${Math.abs(up).toFixed(0)} ms ${up < 0 ? 'early' : 'late'}`);
     }
   }
   return parts.join(' · ');

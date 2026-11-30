@@ -1,8 +1,9 @@
 import { OFFSET_MIN_NOTES, type Alignment } from '../engine/align.ts';
 import type { CursorMap } from '../score/cursor.ts';
+import { drawPlayed, overlay, type PedalRow } from '../score/pedalLines.ts';
 import type { PlayedNote, PlayedPedal } from '../types.ts';
 import {
-  DEFAULT_SETTINGS, colorFor, context, describe, describePedal, outside, panels, pedalColor, pitchName, summary,
+  DEFAULT_SETTINGS, colorFor, context, describe, describePedal, outside, panels, pitchName, summary,
   windowOf, type Layer, type Offset, type ReviewSettings,
 } from './layers.ts';
 import { DURATION_RANGES, TIMING_CRITERIA } from './palettes.ts';
@@ -55,10 +56,11 @@ export class ReviewView {
   private noteEls = new Map<string, Element>();
   private cursorMap: CursorMap | undefined;
   private byNoteId = new Map<string, PlayedNote>();
-  private pedalEls = new Map<string, Element>();
-  // A sign's id -> the span it ends (*) and the one it starts (Ped.); a change sign does both.
-  private byPedalId = new Map<string, { ends?: PlayedPedal; starts?: PlayedPedal }>();
-  private markers: HTMLElement[] = [];
+  private pedalRows: PedalRow[] = [];
+  // Pedal layer: each written span's area on the page, from its bracket or
+  // signs down to the played line, for taps.
+  private pedalHits: { p: PlayedPedal; left: number; right: number; top: number; bottom: number }[] = [];
+  private markers: Element[] = [];
   private popover = Object.assign(document.createElement('div'), { className: 'popover', hidden: true });
   private opts: Options;
 
@@ -90,27 +92,20 @@ export class ReviewView {
     this.offset = offset;
     this.follow = follow;
     this.byNoteId = new Map(alignment.notes.flatMap((n) => [n.expected.id, ...n.expected.tiedIds].map((id) => [id, n])));
-    this.byPedalId = new Map();
-    const sign = (id: string) => this.byPedalId.get(id) ?? this.byPedalId.set(id, {}).get(id)!;
-    for (const p of alignment.pedals) {
-      sign(p.mark.id).starts = p;
-      if (p.end) sign(p.end.id).ends = p;
-    }
     this.render();
   }
 
   clear() {
     this.alignment = undefined;
     this.byNoteId.clear();
-    this.byPedalId.clear();
     this.popover.hidden = true;
     this.render();
   }
 
   // After every re-layout: new SVG elements, new positions.
-  attach(noteEls: Map<string, Element>, cursorMap: CursorMap | undefined) {
+  attach(noteEls: Map<string, Element>, cursorMap: CursorMap | undefined, pedalRows: PedalRow[]) {
     this.noteEls = noteEls;
-    this.pedalEls = new Map([...this.opts.score.querySelectorAll('g.pedal')].map((el) => [el.id, el]));
+    this.pedalRows = pedalRows;
     this.cursorMap = cursorMap;
     this.opts.score.append(this.popover);
     this.popover.hidden = true;
@@ -153,28 +148,12 @@ export class ReviewView {
       if (on) (el as HTMLElement).style.setProperty('--note', colorFor(n!, s, c!));
       else (el as HTMLElement).style.removeProperty('--note');
     }
-    for (const [id, el] of this.pedalEls) {
-      const ps = this.byPedalId.get(id);
-      const on = !!(a && ps) && s.layer === 'pedal';
-      el.classList.toggle('review', on);
-      // A change sign: coloured by the pedal going down again.
-      if (on) {
-        const color = ps!.starts ? pedalColor(ps!.starts, 'down', s, c!) : pedalColor(ps!.ends!, 'up', s, c!);
-        (el as HTMLElement).style.setProperty('--note', color);
-      }
-      else (el as HTMLElement).style.removeProperty('--note');
-    }
-
     for (const m of this.markers) m.remove();
     this.markers = [];
+    this.pedalHits = [];
     if (!a || !this.cursorMap) return;
     if (s.layer === 'pedal') {
-      for (const x of a.pedalExtras) {
-        const pos = this.cursorMap.position(Math.max(0, x.atMs * this.speed));
-        if (!pos) continue;
-        const held = x.heldMs === undefined ? 'still down' : `held ${x.heldMs.toFixed(0)} ms`;
-        this.addMarker('extra pedal', `pedal down · not in the score · ${held}`, pos.x, pos.bottom, 'below');
-      }
+      this.paintPedal(a, c!.biasMs);
       return;
     }
     if (s.layer !== 'notes') return;
@@ -201,10 +180,37 @@ export class ReviewView {
     }
   }
 
-  // A red × on the score: above the staves for a key, below for the pedal.
-  private addMarker(title: string, text: string, x: number, y: number, extra = '') {
+  // Pedal layer: under the written pedal, a grey line where the pedal was down,
+  // a gap where it was up, at the score times it happened (re-centered like
+  // the notes). The written pedal stays black; tap a span for its numbers.
+  private paintPedal(a: NonNullable<ReviewView['alignment']>, biasMs: number) {
+    const map = this.cursorMap!, rows = this.pedalRows;
+    const toScore = (realMs: number) => (realMs - biasMs) * this.speed;
+    // Only within the bars of this run, where the score has something to say.
+    const lo = Math.min(...a.notes.map((n) => n.expected.onMs), ...a.pedals.map((p) => p.mark.t));
+    const hi = Math.max(...a.notes.map((n) => n.expected.offMs), ...a.pedals.map((p) => p.end?.t ?? p.mark.t));
+    const down = a.pedalDown
+      .map((d) => ({ from: Math.max(lo, toScore(d.on)), to: Math.min(hi, d.off === undefined ? hi : toScore(d.off)) }))
+      .filter((d) => d.to > d.from);
+    const svg = overlay(this.opts.score, 'played');
+    drawPlayed(svg, down, map, rows);
+    this.opts.score.append(svg);
+    this.markers.push(svg);
+
+    for (const p of a.pedals) {
+      for (const seg of map.segments(p.mark.t, p.end?.t ?? hi)) {
+        const row = rows[seg.system];
+        if (!row) continue;
+        const top = Number.isNaN(row.bracket) ? row.played - 3 * row.sp : row.bracket - 1.5 * row.sp;
+        this.pedalHits.push({ p, left: seg.x0, right: seg.x1, top, bottom: row.played + row.sp });
+      }
+    }
+  }
+
+  // A red × on the score, above the staves: a key not in the score.
+  private addMarker(title: string, text: string, x: number, y: number) {
     const m = document.createElement('button');
-    m.className = `extra ${extra}`.trim();
+    m.className = 'extra';
     m.textContent = '×';
     m.title = title;
     m.style.transform = `translate(${x}px, ${y}px)`;
@@ -303,8 +309,8 @@ export class ReviewView {
         );
         break;
       case 'pedal':
-        bottom.append(criterion, durationRange, Object.assign(document.createElement('span'), {
-          className: 'key-legend', innerHTML: '<i class="k unmoved"></i>pedal didn\'t go down <b class="k-x">×</b> extra pedal',
+        bottom.append(Object.assign(document.createElement('span'), {
+          className: 'key-legend', innerHTML: '<i class="k-played"></i>your pedal, down · tap a bar\'s pedal for its numbers',
         }));
         break;
       case 'duration':
@@ -320,27 +326,28 @@ export class ReviewView {
   }
 
   // Fingers are wider than noteheads: take the nearest notehead within reach.
-  // In the Pedal layer, the pedal signs instead of the notes.
+  // In the Pedal layer, the pedalled span under the finger instead.
   private onTap(e: MouseEvent) {
     if (!this.alignment) return;
     const c = context(this.alignment, this.shown, this.speed, this.offset, this.follow, this.bpm);
     const pedal = this.shown.layer === 'pedal';
+    if (pedal) {
+      const base = this.opts.score.getBoundingClientRect();
+      const x = e.clientX - base.left, y = e.clientY - base.top;
+      const hit = this.pedalHits.find((h) => x >= h.left && x <= h.right && y >= h.top && y <= h.bottom);
+      if (!hit) { this.popover.hidden = true; return; }
+      this.showPopover(describePedal(hit.p, c), x, hit.top);
+      return;
+    }
     let best: { text: () => string; r: DOMRect; d: number } | undefined;
     const consider = (el: Element, text: () => string) => {
       const r = (el.querySelector('.notehead') ?? el).getBoundingClientRect();
       const d = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
       if (d < TAP_REACH_PX && (!best || d < best.d)) best = { text, r, d };
     };
-    if (pedal) {
-      for (const [id, el] of this.pedalEls) {
-        const ps = this.byPedalId.get(id);
-        if (ps) consider(el, () => describePedal(ps.ends, ps.starts, c));
-      }
-    } else {
-      for (const [id, el] of this.noteEls) {
-        const n = this.byNoteId.get(id);
-        if (n) consider(el, () => describe(n, this.shown, c));
-      }
+    for (const [id, el] of this.noteEls) {
+      const n = this.byNoteId.get(id);
+      if (n) consider(el, () => describe(n, this.shown, c));
     }
     if (!best) { this.popover.hidden = true; return; }
     const { text, r } = best;

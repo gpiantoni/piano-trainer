@@ -58,7 +58,7 @@ function staffLinks(mei: string): Map<string, Staff> {
   return links;
 }
 
-type PedalSign = { id: string; down: boolean; tstamp?: number; startid?: string };
+type PedalSign = { id: string; down: boolean; tstamp?: number; startid?: string; line?: boolean };
 
 // measure id -> its pedal signs. Verovio's MusicXML import writes
 // <pedal dir="down|up|bounce" tstamp>; other MEI may anchor a sign to a note
@@ -79,10 +79,11 @@ function pedalSigns(mei: string): Map<string, PedalSign[]> {
     if (!id || !dir) continue;
     const tstamp = Number(attr('tstamp')) || undefined;
     const startid = attr('startid')?.replace(/^#/, '');
-    if (dir === 'up' || dir === 'bounce') add(order.at(-1), { id, down: false, tstamp, startid });
-    if (dir === 'down' || dir === 'bounce') add(order.at(-1), { id, down: true, tstamp, startid });
+    const line = attr('form') === 'line' || undefined;
+    if (dir === 'up' || dir === 'bounce') add(order.at(-1), { id, down: false, tstamp, startid, line });
+    if (dir === 'down' || dir === 'bounce') add(order.at(-1), { id, down: true, tstamp, startid, line });
     const end = attr('tstamp2')?.match(/^(\d+)m\+([\d.]+)$/);
-    if (dir === 'down' && end) later.push({ from: order.length - 1, bars: Number(end[1]), sign: { id, down: false, tstamp: Number(end[2]) } });
+    if (dir === 'down' && end) later.push({ from: order.length - 1, bars: Number(end[1]), sign: { id, down: false, tstamp: Number(end[2]), line } });
   }
   for (const { from, bars, sign } of later) add(order[from + bars], sign);
   return out;
@@ -107,7 +108,7 @@ function pedalMarks(
       } else if (s.startid && onAt.has(s.startid)) {
         t = m.startMs + onAt.get(s.startid)! - firstStart.get(m.id)!;
       }
-      if (t !== undefined) marks.push({ id: s.id, down: s.down, t, beatMs: beatMsAt(t) });
+      if (t !== undefined) marks.push({ id: s.id, down: s.down, t, beatMs: beatMsAt(t), ...(s.line ? { line: true } : {}) });
     }
   }
   return marks.sort((a, b) => a.t - b.t || Number(a.down) - Number(b.down));

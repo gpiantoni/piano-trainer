@@ -34,6 +34,9 @@ export type Alignment = {
   pedals: PlayedPedal[];
   pedalExtras: PedalExtra[];
   pedalReceived: boolean;       // any pedal message at all during the run
+  // Where the sustain pedal was down, on the same axis as PlayedPedal.atMs (real
+  // ms from t0; Follow: on its clock). off undefined: still down at the end.
+  pedalDown: { on: number; off?: number }[];
 };
 
 type Press = { pitch: number; on: number; off?: number; velocity: number; pedal: boolean };
@@ -199,8 +202,9 @@ export function align(
     }
   }
 
-  const { pedals, pedalExtras } = alignPedal(pedalMarks, pedalPresses(recording), speed, opts, from, to);
-  return { notes, extras, pedals, pedalExtras, pedalReceived: recording.some((e) => e.type === 'pedal') };
+  const pedalDown = pedalPresses(recording);
+  const { pedals, pedalExtras } = alignPedal(pedalMarks, pedalDown, speed, opts, from, to);
+  return { notes, extras, pedals, pedalExtras, pedalReceived: recording.some((e) => e.type === 'pedal'), pedalDown };
 }
 
 // Pedal signs, like the notes of one pitch: each Ped. with the pedal going

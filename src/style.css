@@ -8,6 +8,7 @@
   --muted-note: #c4c0bc;
   --cursor: #ea580c;
   --pedal: #c026d3;           /* not on the review ramp, so the ring shows on any notehead */
+  --played: #858079;          /* Pedal layer: where your pedal was down */
   --wrong: #dc2626;
   --line: color-mix(in srgb, var(--fg) 15%, transparent);
 }
@@ -134,9 +135,13 @@ g.note.wrong, g.note.wrong * { fill: var(--wrong); color: var(--wrong); }
 g.note.review, g.note.review * { fill: var(--note); color: var(--note); }
 g.note.unreviewed, g.note.unreviewed * { fill: var(--muted-note); color: var(--muted-note); }
 g.note.review.pedal > .notehead use { stroke: var(--pedal); stroke-width: 70px; paint-order: stroke; }
-/* Pedal layer: the Ped. and * signs, thickened so their colour reads. */
-g.pedal.review, g.pedal.review * { fill: var(--note); color: var(--note); }
-g.pedal.review use { stroke: var(--note); stroke-width: 40px; }
+
+/* A pedal bracket is drawn over the score (pedalLines.ts), not by verovio.
+   Under it, or under Ped. / *, the Pedal layer's line: where the pedal was down. */
+.score.pedal-bracket g.pedal { display: none; }
+.pedal-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.pedal-lines .written { stroke: var(--fg); stroke-linecap: square; }
+.pedal-lines .played { stroke: var(--played); }
 
 body.reviewing { padding-bottom: calc(var(--strip-h, 8.5rem) + 1rem); }
 
@@ -231,6 +236,7 @@ body.reviewing { padding-bottom: calc(var(--strip-h, 8.5rem) + 1rem); }
 .k { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; margin-left: .4rem; }
 .k.ring { border: 3px solid var(--pedal); }
 .k.unmoved { background: var(--muted-note); }
+.k-played { display: inline-block; width: 1.6rem; height: .4rem; background: var(--played); margin-left: .4rem; }
 .k-x { color: #dc2626; font-size: 1.1rem; margin-left: .4rem; }
 .k-arrow { color: var(--wrong); margin-left: .4rem; }
 
@@ -247,7 +253,6 @@ body.reviewing { padding-bottom: calc(var(--strip-h, 8.5rem) + 1rem); }
   font: 700 1.3rem/1 system-ui, sans-serif;
   cursor: pointer;
 }
-.extra.below { top: .3rem; }
 
 /* Outside the timing criterion: an arrow just beside the notehead, the way it
    was off. Positioned at the notehead's edge, vertically centred; taps pass

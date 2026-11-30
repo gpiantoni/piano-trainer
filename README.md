@@ -71,10 +71,10 @@ npm test         # alignment, calibration, library and section tests (Node, no b
   time, amber to red late, as % of a beat or of the note), **Duration** (% of the
   written length held, amber short to deep purple long; blue ring = pedal down),
   **Velocity** (teal soft to navy loud, one strip row per hand) and, where the
-  score has Ped. / * signs, **Pedal** (each Ped. to * read like a note: Ped.
-  coloured on the timing scale by when the sustain pedal went down, * on the
-  duration scale by how long it stayed down, as % of the written span; grey =
-  it didn't go down, × = a pedal not in the score). Missed notes, the other hand and
+  score has pedal marks, **Pedal** (a grey line under them where your sustain
+  pedal was down, a gap where it was up, re-centered like the notes; tap a
+  bar's pedal for when it went down, how long it stayed down as % of the
+  written span, and how early or late it came up). Missed notes, the other hand and
   notes after an early **Stop** are grey. Tap a note for
   its numbers; the summary names the bpm the run was played at. These are
   measurements, not grades. **Save run** downloads the
@@ -155,6 +155,13 @@ D.C., D.S. and codas are written out in playing order, so bar numbers run past
 the printed ones. Verovio would play the repeats of a written-out score too, but
 gives the second pass note ids it never draws, so the cursor and the review
 colours have nothing to land on. The PDF and MIDI keep the repeats as written.
+
+**Pedal** marks can be Ped. / * signs or MuseScore's pedal line: a straight
+hook where the pedal goes down and comes up, an angled one where one pedal
+meets the next, which MuseScore draws as a notch (a change). The app draws the
+line itself, notches included; verovio would show only the first bracket.
+`scripts/pedal_line.py "Song Name.mscz"` turns Ped. / * marks into such a line,
+keeping the original as `Song Name.ped-signs.mscz`; export again afterwards.
 
 A score that opens with rests before its first note should get a real
 **pickup bar** before export, or the count-in runs over the rests. In MuseScore:
