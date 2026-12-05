@@ -134,7 +134,7 @@ g.note.wrong, g.note.wrong * { fill: var(--wrong); color: var(--wrong); }
 /* Colour comes from --note, set per notehead by the chosen layer. */
 g.note.review, g.note.review * { fill: var(--note); color: var(--note); }
 g.note.unreviewed, g.note.unreviewed * { fill: var(--muted-note); color: var(--muted-note); }
-g.note.review.pedal > .notehead use { stroke: var(--pedal); stroke-width: 70px; paint-order: stroke; }
+g.note.review.under-pedal > .notehead use { stroke: var(--pedal); stroke-width: 70px; paint-order: stroke; }
 
 /* A pedal bracket is drawn over the score (pedalLines.ts), not by verovio.
    Under it, or under Ped. / *, the Pedal layer's line: where the pedal was down. */

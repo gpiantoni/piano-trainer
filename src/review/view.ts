@@ -144,7 +144,7 @@ export class ReviewView {
       el.classList.toggle('review', on);
       // Reviewing, but not in this run's report: after an early Stop.
       el.classList.toggle('unreviewed', !!a && !n);
-      el.classList.toggle('pedal', on && s.layer === 'duration' && !!n!.pedal);
+      el.classList.toggle('under-pedal', on && s.layer === 'duration' && !!n!.pedal);
       if (on) (el as HTMLElement).style.setProperty('--note', colorFor(n!, s, c!));
       else (el as HTMLElement).style.removeProperty('--note');
     }
