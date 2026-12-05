@@ -73,8 +73,8 @@ npm test         # alignment, calibration, library and section tests (Node, no b
   below the system a grey line where your sustain pedal was down, a gap where
   it was up, re-centered like the notes; tap a written pedal for when it went
   down, how long it stayed down as % of the written span, and how early or late
-  it came up) and **Velocity** (teal soft to navy loud, on a fixed 25–75 % of
-  the MIDI maximum or fitted to the run, one strip row per hand).
+  it came up) and **Velocity** (teal soft to navy loud, on 0–100 % or 25–75 %
+  of the MIDI maximum, or fitted to the run, one strip row per hand).
   Missed notes, the other hand and notes after an early **Stop** are grey. Tap a
   note for its numbers; the run's tempo is the one in the tempo panel. These are
   measurements, not grades. **Save run** downloads the

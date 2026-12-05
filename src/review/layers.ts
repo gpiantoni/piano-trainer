@@ -13,18 +13,20 @@ export type ReviewSettings = {
   within: number;          // timing criterion, one of TIMING_CRITERIA's; sets the match window too
   timingLog: boolean;
   durationMax: number;     // %
-  velocityFit: boolean;    // fit the ramp to this run instead of VELOCITY_RANGE
+  velocityRange: VelocityRange;  // the ramp's ends: fixed, or fitted to this run
   recenter: boolean;       // centre the match window and timing's zero on this run's own offset
 };
 
 export const DEFAULT_SETTINGS: ReviewSettings = {
   layer: 'notes', within: 0.1,
-  timingLog: false, durationMax: 150, velocityFit: false, recenter: false,
+  timingLog: false, durationMax: 150, velocityRange: 'full', recenter: false,
 };
 
-// The fixed velocity ramp, % of MIDI 127: where nearly all of a run's keys
-// land (25–75 covers 98 % of the 2026-12-05 Waltz run). Softer or louder takes the end colour.
-export const VELOCITY_RANGE = [25, 75] as const;
+// The fixed velocity ramps, % of MIDI 127: all of it, or where nearly all of a
+// run's keys land (25–75 covers 98 % of the 2026-12-05 Waltz run). Softer or
+// louder takes the end colour. Or 'fit': this run's 5th to 95th percentile.
+export const VELOCITY_RANGES = { full: [0, 100], middle: [25, 75] } as const;
+export type VelocityRange = keyof typeof VELOCITY_RANGES | 'fit';
 
 // marks: positions on the ramp to draw a line at (the timing criterion's edges).
 export type Legend = { gradient: string; ticks: { at: number; label: string }[]; marks?: number[] };
@@ -80,8 +82,9 @@ export function context(a: Alignment, s: ReviewSettings, speed: number, offset: 
   const first = a.notes[0]?.expected.beatMs;
   const beatMs = first ? first / speed : undefined;
   const v = a.notes.flatMap((n) => (n.velocityPct === undefined ? [] : [n.velocityPct]));
-  let velocityLo: number = VELOCITY_RANGE[0], velocityHi: number = VELOCITY_RANGE[1];
-  if (s.velocityFit && v.length >= 2) {
+  const fixed = VELOCITY_RANGES[s.velocityRange === 'fit' ? 'full' : s.velocityRange] ?? VELOCITY_RANGES.full;
+  let velocityLo: number = fixed[0], velocityHi: number = fixed[1];
+  if (s.velocityRange === 'fit' && v.length >= 2) {
     const lo = quantile(v, 0.05), hi = quantile(v, 0.95);
     if (hi - lo < 2) { velocityLo = Math.max(0, lo - 5); velocityHi = Math.min(100, hi + 5); }
     else { velocityLo = lo; velocityHi = hi; }

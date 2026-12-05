@@ -4,7 +4,7 @@ import { drawPlayed, overlay, type PedalRow } from '../score/pedalLines.ts';
 import type { PlayedNote, PlayedPedal } from '../types.ts';
 import {
   DEFAULT_SETTINGS, colorFor, context, describe, describePedal, outside, panels, pitchName, summary,
-  VELOCITY_RANGE, windowOf, type Layer, type Offset, type ReviewSettings,
+  VELOCITY_RANGES, windowOf, type Layer, type Offset, type ReviewSettings,
 } from './layers.ts';
 import { DURATION_RANGES, TIMING_CRITERIA } from './palettes.ts';
 
@@ -66,10 +66,12 @@ export class ReviewView {
   constructor(opts: Options) {
     this.opts = opts;
     // From before Notes and Timing were one layer, Pedal was part of Duration,
-    // and the criterion replaced the match window.
+    // velocity had two ranges, and the criterion replaced the match window.
     const saved: Record<string, unknown> = { ...opts.load() };
     if (saved.layer === 'timing') saved.layer = 'notes';
     if (saved.layer === 'pedal') saved.layer = 'duration';
+    if (saved.velocityFit === true) saved.velocityRange = 'fit';
+    delete saved.velocityFit;
     delete saved.maxOffsetBeats;
     this.settings = { ...DEFAULT_SETTINGS, ...(saved as Partial<ReviewSettings>) };
     if (!TIMING_CRITERIA.some((t) => t.within === this.settings.within)) this.settings.within = DEFAULT_SETTINGS.within;
@@ -305,8 +307,10 @@ export class ReviewView {
         })] : []));
         break;
       case 'velocity':
-        bottom.append(segment('range', button(VELOCITY_RANGE.join('–'), !s.velocityFit, () => this.set({ velocityFit: false })),
-          button('fit to run', s.velocityFit, () => this.set({ velocityFit: true }))));
+        bottom.append(segment('range',
+          ...(['full', 'middle'] as const).map((r) =>
+            button(VELOCITY_RANGES[r].join('–'), s.velocityRange === r, () => this.set({ velocityRange: r }))),
+          button('fit to run', s.velocityRange === 'fit', () => this.set({ velocityRange: 'fit' }))));
         break;
     }
     strip.replaceChildren(top, bottom);
