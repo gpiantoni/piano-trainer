@@ -4,7 +4,7 @@ import { drawPlayed, overlay, type PedalRow } from '../score/pedalLines.ts';
 import type { PlayedNote, PlayedPedal } from '../types.ts';
 import {
   DEFAULT_SETTINGS, colorFor, context, describe, describePedal, outside, panels, pitchName, summary,
-  windowOf, type Layer, type Offset, type ReviewSettings,
+  VELOCITY_RANGE, windowOf, type Layer, type Offset, type ReviewSettings,
 } from './layers.ts';
 import { DURATION_RANGES, TIMING_CRITERIA } from './palettes.ts';
 
@@ -305,7 +305,7 @@ export class ReviewView {
         })] : []));
         break;
       case 'velocity':
-        bottom.append(segment('range', button('0–100', !s.velocityFit, () => this.set({ velocityFit: false })),
+        bottom.append(segment('range', button(VELOCITY_RANGE.join('–'), !s.velocityFit, () => this.set({ velocityFit: false })),
           button('fit to run', s.velocityFit, () => this.set({ velocityFit: true }))));
         break;
     }
