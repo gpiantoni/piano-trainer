@@ -14,7 +14,7 @@ import { DURATION_RANGES, TIMING_CRITERIA } from './palettes.ts';
 const TAP_REACH_PX = 28;
 
 const LAYERS: [Layer, string][] = [
-  ['notes', 'Notes'], ['duration', 'Duration'], ['velocity', 'Velocity'], ['pedal', 'Pedal'],
+  ['notes', 'Notes'], ['duration', 'Duration'], ['velocity', 'Velocity'],
 ];
 
 type Options = {
@@ -50,14 +50,13 @@ export class ReviewView {
   settings: ReviewSettings;
   alignment: Alignment | undefined;
   private speed = 1;
-  private bpm: number | undefined;   // the run's
   private offset: Offset = { ms: undefined, notes: 0 };
   private follow = false;           // a Follow run: no re-center, its own wording
   private noteEls = new Map<string, Element>();
   private cursorMap: CursorMap | undefined;
   private byNoteId = new Map<string, PlayedNote>();
   private pedalRows: PedalRow[] = [];
-  // Pedal layer: each written span's area on the page, from its bracket or
+  // Duration layer: each written span's area on the page, from its bracket or
   // signs down to the played line, for taps.
   private pedalHits: { p: PlayedPedal; left: number; right: number; top: number; bottom: number }[] = [];
   private markers: Element[] = [];
@@ -66,9 +65,11 @@ export class ReviewView {
 
   constructor(opts: Options) {
     this.opts = opts;
-    // From before Notes and Timing were one layer, and the criterion replaced the match window.
+    // From before Notes and Timing were one layer, Pedal was part of Duration,
+    // and the criterion replaced the match window.
     const saved: Record<string, unknown> = { ...opts.load() };
     if (saved.layer === 'timing') saved.layer = 'notes';
+    if (saved.layer === 'pedal') saved.layer = 'duration';
     delete saved.maxOffsetBeats;
     this.settings = { ...DEFAULT_SETTINGS, ...(saved as Partial<ReviewSettings>) };
     if (!TIMING_CRITERIA.some((t) => t.within === this.settings.within)) this.settings.within = DEFAULT_SETTINGS.within;
@@ -76,7 +77,7 @@ export class ReviewView {
     document.addEventListener('click', (e) => {
       if (!opts.score.contains(e.target as Node)) this.popover.hidden = true;
     });
-    // The strip wraps to more rows on narrow screens and in the Pedal layer:
+    // The strip wraps to more rows on narrow screens:
     // keep the end of the score scrollable above it, whatever its height.
     new ResizeObserver(() => document.body.style.setProperty('--strip-h', `${opts.strip.offsetHeight}px`)).observe(opts.strip);
   }
@@ -85,10 +86,9 @@ export class ReviewView {
   // × beat: how far off a key may be and still count as that note.
   get window() { return windowOf(this.settings); }
 
-  show(alignment: Alignment, speed: number, bpm: number, offset: Offset, follow = false) {
+  show(alignment: Alignment, speed: number, offset: Offset, follow = false) {
     this.alignment = alignment;
     this.speed = speed;
-    this.bpm = bpm;
     this.offset = offset;
     this.follow = follow;
     this.byNoteId = new Map(alignment.notes.flatMap((n) => [n.expected.id, ...n.expected.tiedIds].map((id) => [id, n])));
@@ -126,25 +126,16 @@ export class ReviewView {
     this.renderStrip();
   }
 
-  // The Pedal layer only exists where the score has pedal signs; a saved
-  // choice of it shows the Notes layer elsewhere, without being forgotten.
-  private get hasPedal() { return !!this.alignment?.pedals.length; }
-  private get shown(): ReviewSettings {
-    return this.settings.layer === 'pedal' && !this.hasPedal ? { ...this.settings, layer: 'notes' } : this.settings;
-  }
-
   private paint() {
     const a = this.alignment;
-    const s = this.shown;
-    const c = a && context(a, s, this.speed, this.offset, this.follow, this.bpm);
+    const s = this.settings;
+    const c = a && context(a, s, this.speed, this.offset, this.follow);
     for (const [id, el] of this.noteEls) {
       const n = this.byNoteId.get(id);
-      // Pedal: the signs carry the colour, the notes stay black.
-      const on = !!(a && n) && s.layer !== 'pedal';
+      const on = !!(a && n);
       el.classList.toggle('review', on);
       // Reviewing, but not in this run's report: after an early Stop.
       el.classList.toggle('unreviewed', !!a && !n);
-      el.classList.toggle('under-pedal', on && s.layer === 'duration' && !!n!.pedal);
       if (on) (el as HTMLElement).style.setProperty('--note', colorFor(n!, s, c!));
       else (el as HTMLElement).style.removeProperty('--note');
     }
@@ -152,7 +143,7 @@ export class ReviewView {
     this.markers = [];
     this.pedalHits = [];
     if (!a || !this.cursorMap) return;
-    if (s.layer === 'pedal') {
+    if (s.layer === 'duration') {
       this.paintPedal(a, c!.biasMs);
       return;
     }
@@ -180,9 +171,9 @@ export class ReviewView {
     }
   }
 
-  // Pedal layer: under the written pedal, a grey line where the pedal was down,
-  // a gap where it was up, at the score times it happened (re-centered like
-  // the notes). The written pedal stays black; tap a span for its numbers.
+  // Duration layer, under the system (and the written pedal, if any): a grey
+  // line where the pedal was down, a gap where it was up, at the score times
+  // it happened (re-centered like the notes). Tap a written span for its numbers.
   private paintPedal(a: NonNullable<ReviewView['alignment']>, biasMs: number) {
     const map = this.cursorMap!, rows = this.pedalRows;
     const toScore = (realMs: number) => (realMs - biasMs) * this.speed;
@@ -228,8 +219,8 @@ export class ReviewView {
     strip.hidden = !a;
     document.body.classList.toggle('reviewing', !!a);
     if (!a) { strip.replaceChildren(); return; }
-    const s = this.shown;
-    const c = context(a, s, this.speed, this.offset, this.follow, this.bpm);
+    const s = this.settings;
+    const c = context(a, s, this.speed, this.offset, this.follow);
 
     const canRecenter = this.offset.ms !== undefined;
     const recenterOpt = segment('', button('Re-center', s.recenter, () => this.set({ recenter: !s.recenter }),
@@ -242,8 +233,7 @@ export class ReviewView {
     const top = document.createElement('div');
     top.className = 'strip-row';
     top.append(
-      segment('', ...LAYERS.filter(([id]) => id !== 'pedal' || this.hasPedal)
-        .map(([id, label]) => button(label, s.layer === id, () => this.set({ layer: id })))),
+      segment('', ...LAYERS.map(([id, label]) => button(label, s.layer === id, () => this.set({ layer: id })))),
       Object.assign(document.createElement('span'), { className: 'summary', textContent: summary(a, s, c) }),
       // Follow: each stretch after a restart has its own start, so one run-wide offset doesn't fit.
       ...(this.follow ? [] : [recenterOpt]),
@@ -308,14 +298,11 @@ export class ReviewView {
           }),
         );
         break;
-      case 'pedal':
-        bottom.append(Object.assign(document.createElement('span'), {
-          className: 'key-legend', innerHTML: '<i class="k-played"></i>your pedal, down · tap a bar\'s pedal for its numbers',
-        }));
-        break;
       case 'duration':
-        bottom.append(durationRange,
-          Object.assign(document.createElement('span'), { className: 'key-legend', innerHTML: '<i class="k ring"></i>pedal down' }));
+        bottom.append(durationRange, ...(a.pedalDown.length || a.pedals.length ? [Object.assign(document.createElement('span'), {
+          className: 'key-legend',
+          innerHTML: `<i class="k-played"></i>your pedal, down${a.pedals.length ? ' · tap a pedal span for its numbers' : ''}`,
+        })] : []));
         break;
       case 'velocity':
         bottom.append(segment('range', button('0–100', !s.velocityFit, () => this.set({ velocityFit: false })),
@@ -326,19 +313,15 @@ export class ReviewView {
   }
 
   // Fingers are wider than noteheads: take the nearest notehead within reach.
-  // In the Pedal layer, the pedalled span under the finger instead.
+  // In the Duration layer, a written pedal span under the finger comes first.
   private onTap(e: MouseEvent) {
     if (!this.alignment) return;
-    const c = context(this.alignment, this.shown, this.speed, this.offset, this.follow, this.bpm);
-    const pedal = this.shown.layer === 'pedal';
-    if (pedal) {
-      const base = this.opts.score.getBoundingClientRect();
-      const x = e.clientX - base.left, y = e.clientY - base.top;
-      const hit = this.pedalHits.find((h) => x >= h.left && x <= h.right && y >= h.top && y <= h.bottom);
-      if (!hit) { this.popover.hidden = true; return; }
-      this.showPopover(describePedal(hit.p, c), x, hit.top);
-      return;
-    }
+    const c = context(this.alignment, this.settings, this.speed, this.offset, this.follow);
+    // Only the Duration layer has pedal spans to tap (see paintPedal).
+    const base = this.opts.score.getBoundingClientRect();
+    const x = e.clientX - base.left, y = e.clientY - base.top;
+    const hit = this.pedalHits.find((h) => x >= h.left && x <= h.right && y >= h.top && y <= h.bottom);
+    if (hit) { this.showPopover(describePedal(hit.p, c), x, hit.top); return; }
     let best: { text: () => string; r: DOMRect; d: number } | undefined;
     const consider = (el: Element, text: () => string) => {
       const r = (el.querySelector('.notehead') ?? el).getBoundingClientRect();
@@ -347,11 +330,10 @@ export class ReviewView {
     };
     for (const [id, el] of this.noteEls) {
       const n = this.byNoteId.get(id);
-      if (n) consider(el, () => describe(n, this.shown, c));
+      if (n) consider(el, () => describe(n, this.settings, c));
     }
     if (!best) { this.popover.hidden = true; return; }
     const { text, r } = best;
-    const base = this.opts.score.getBoundingClientRect();
     this.showPopover(text(), r.left - base.left + r.width / 2, r.top - base.top);
   }
 

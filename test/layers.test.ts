@@ -70,14 +70,14 @@ test('Follow: the first chord is grey and untimed, a stop is late; wrong keys in
   ]);
   const s = { ...relaxed, recenter: true };
   const a = analyseFollow(events, recording, 1, { hands: 'both', window: { startMs: 0, endMs: 2000 }, within: s.within, matchBeats: windowOf(s) });
-  const c = context(a, s, 1, { ms: undefined, notes: 0 }, true, 120);
+  const c = context(a, s, 1, { ms: undefined, notes: 0 }, true);
   assert.equal(c.biasMs, 0);
   assert.equal(colorFor(a.notes[0], s, c), NOT_MEASURED);
   assert.notEqual(colorFor(a.notes[2], s, c), NOT_MEASURED);
   assert.notEqual(colorFor(a.notes[3], s, c), NOT_MEASURED);
   assert.equal(outside(a.notes[2], s, c), 'late');
   assert.deepEqual(counts(a, s, c), { within: 2, early: 0, late: 1, missed: 0, untimed: 1, total: 4 });
-  assert.equal(summary(a, s, c), '2 / 4 within ±20 % · 0 early · 1 late · 1 wrong key · at 120 bpm · 1 beat = 500 ms');
+  assert.equal(summary(a, s, c), '2 / 4 within ±20 % · 0 early · 1 late · 1 wrong key');
   assert.match(describe(a.notes[0], s, c), /^C4 · clock started here · held 100 ms/);
   assert.match(describe(a.notes[2], s, c), /^D4 · \+1500 ms \(\+300 % of beat\) · clock restarted here · held/);
 });

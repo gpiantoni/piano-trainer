@@ -640,7 +640,7 @@ function analyse() {
     const opts = { hands, window, within: review.settings.within, matchBeats: review.window };
     const a = analyseFollow(events, recording, runSpeed, opts, timing.pedals);
     lastOffset = undefined;
-    review.show(a, runSpeed, runSpeed * scoreBpm(timing), { ms: undefined, notes: 0 }, true);
+    review.show(a, runSpeed, { ms: undefined, notes: 0 }, true);
     return;
   }
   const { recenter } = review.settings;
@@ -655,7 +655,7 @@ function analyse() {
   const chosen = biasMs === 0 && maxOffsetBeats === widest
     ? wide
     : align(timing.events, recording, runSpeed, { ...base, maxOffsetBeats, biasMs }, timing.pedals);
-  review.show(chosen, runSpeed, runSpeed * scoreBpm(timing), offset);
+  review.show(chosen, runSpeed, offset);
 }
 
 function downloadRun() {

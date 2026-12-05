@@ -69,14 +69,13 @@ npm test         # alignment, calibration, library and section tests (Node, no b
   shows the run in colour layers, switched in the strip at the bottom:
   **Notes** (played / missed / × extra key), **Timing** (blue early, green on
   time, amber to red late, as % of a beat or of the note), **Duration** (% of the
-  written length held, amber short to deep purple long; blue ring = pedal down),
-  **Velocity** (teal soft to navy loud, one strip row per hand) and, where the
-  score has pedal marks, **Pedal** (a grey line under them where your sustain
-  pedal was down, a gap where it was up, re-centered like the notes; tap a
-  bar's pedal for when it went down, how long it stayed down as % of the
-  written span, and how early or late it came up). Missed notes, the other hand and
-  notes after an early **Stop** are grey. Tap a note for
-  its numbers; the summary names the bpm the run was played at. These are
+  written length your finger held the key, amber short to deep purple long;
+  below the system a grey line where your sustain pedal was down, a gap where
+  it was up, re-centered like the notes; tap a written pedal for when it went
+  down, how long it stayed down as % of the written span, and how early or late
+  it came up) and **Velocity** (teal soft to navy loud, one strip row per hand).
+  Missed notes, the other hand and notes after an early **Stop** are grey. Tap a
+  note for its numbers; the run's tempo is the one in the tempo panel. These are
   measurements, not grades. **Save run** downloads the
   raw recording as JSON. **⏱** calibrates latency: tap along with 8 clicks once
   per device.

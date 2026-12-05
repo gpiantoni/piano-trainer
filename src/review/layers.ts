@@ -6,7 +6,7 @@ import { NOT_MEASURED, RAMP, TIMING_CRITERIA, TIMING_LOG_KNEE } from './palettes
 // Measurements on one shared ramp; the only line drawn is the timing criterion
 // the user picked.
 
-export type Layer = 'notes' | 'duration' | 'velocity' | 'pedal';
+export type Layer = 'notes' | 'duration' | 'velocity';
 
 export type ReviewSettings = {
   layer: Layer;
@@ -70,10 +70,9 @@ export type Context = {
   offset: Offset;
   biasMs: number;           // offset.ms when re-center is on and there's enough data; 0 otherwise
   follow: boolean;          // a Follow run: no missed notes, an untimed first chord, no re-center
-  bpm?: number;             // the run's practice tempo
 };
 
-export function context(a: Alignment, s: ReviewSettings, speed: number, offset: Offset, follow = false, bpm?: number): Context {
+export function context(a: Alignment, s: ReviewSettings, speed: number, offset: Offset, follow = false): Context {
   const first = a.notes[0]?.expected.beatMs;
   const beatMs = first ? first / speed : undefined;
   const v = a.notes.flatMap((n) => (n.velocityPct === undefined ? [] : [n.velocityPct]));
@@ -84,7 +83,7 @@ export function context(a: Alignment, s: ReviewSettings, speed: number, offset: 
     else { velocityLo = lo; velocityHi = hi; }
   }
   const biasMs = s.recenter && !follow ? offset.ms ?? 0 : 0;
-  return { velocityLo, velocityHi, speed, beatMs, offset, biasMs, follow, bpm };
+  return { velocityLo, velocityHi, speed, beatMs, offset, biasMs, follow };
 }
 
 // A timing offset from the (re-centered) zero: ms, and % of its beat.
@@ -101,8 +100,6 @@ const pedalTiming = (p: PlayedPedal, c: Context) => timingOf(p.deltaMs!, p.mark.
 // so the dots always line up with the ramp under them.
 function position(n: PlayedNote, s: ReviewSettings, c: Context): number | undefined {
   switch (s.layer) {
-    case 'pedal':
-      return undefined;
     case 'notes':
       return n.deltaMs === undefined ? undefined : (timingScale(timing(n, c).pct, s) + 1) / 2;
     case 'duration':
@@ -144,14 +141,11 @@ function distribution(a: Alignment, s: ReviewSettings, c: Context): DistRow[] {
 
 const signed = (x: number, digits = 0) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${Math.abs(x).toFixed(digits)}`;
 
-// The layer's ramps, each with its strip plot above it. None for "pedal": it
-// shows the pedal as a line on the score, not as colours.
+// The layer's ramps, each with its strip plot above it.
 export type Panel = { legend: Legend; rows: DistRow[] };
 
 export function panels(a: Alignment, s: ReviewSettings, c: Context): Panel[] {
   switch (s.layer) {
-    case 'pedal':
-      return [];
     case 'notes':
       return [{ legend: legend('timing', s, c), rows: distribution(a, s, c) }];
     default:
@@ -250,30 +244,29 @@ export function summary(a: Alignment, s: ReviewSettings, c: Context): string {
         parts.push(`median ${fmt(timed)}`);
         if (rh.length && lh.length) parts.push(`RH ${fmt(rh)}`, `LH ${fmt(lh)}`);
       }
-      if (c.bpm) parts.push(`at ${Math.round(c.bpm)} bpm`);
-      if (c.beatMs) parts.push(`1 beat = ${Math.round(c.beatMs)} ms`);
       return [...parts, ...offsetPart(s, c)].join(' · ');
     }
     case 'duration':
-      return byHand(played, (n) => n.durationPct, (x) => `${x.toFixed(0)} %`);
+      return [byHand(played, (n) => n.durationPct, (x) => `${x.toFixed(0)} %`), ...pedalParts(a, s, c)].join(' · ');
     case 'velocity':
       return byHand(played, (n) => n.velocityPct, (x) => `${x.toFixed(0)} %`);
-    case 'pedal': {
-      if (!a.pedals.length) return 'no pedal signs in these bars';
-      const down = a.pedals.filter((p) => p.atMs !== undefined);
-      const t = down.filter((p) => p.deltaMs !== undefined).map((p) => pedalTiming(p, c));
-      const held = down.flatMap((p) => (p.durationPct === undefined ? [] : [p.durationPct]));
-      const parts = [`down ${down.length} / ${a.pedals.length}`];
-      if (t.length) parts.push(`${t.filter((x) => Math.abs(x.pct) <= s.within * 100).length} ${withinLabel(s)}`);
-      if (t.length) parts.push(`median ${signed(quantile(t.map((x) => x.pct), 0.5))} % (${signed(quantile(t.map((x) => x.ms), 0.5))} ms)`);
-      if (held.length) parts.push(`held median ${quantile(held, 0.5).toFixed(0)} %`);
-      parts.push(`${a.pedalExtras.length} extra`);
-      if (!a.pedalReceived) parts.push('no pedal signal from the piano');
-      if (c.bpm) parts.push(`at ${Math.round(c.bpm)} bpm`);
-      if (c.beatMs) parts.push(`1 beat = ${Math.round(c.beatMs)} ms`);
-      return [...parts, ...offsetPart(s, c)].join(' · ');
-    }
   }
+}
+
+// The written pedal, after the notes' durations: how many went down, when,
+// and how long they stayed down. Nothing where the score has no pedal signs.
+function pedalParts(a: Alignment, s: ReviewSettings, c: Context): string[] {
+  if (!a.pedals.length) return [];
+  const down = a.pedals.filter((p) => p.atMs !== undefined);
+  const t = down.filter((p) => p.deltaMs !== undefined).map((p) => pedalTiming(p, c));
+  const held = down.flatMap((p) => (p.durationPct === undefined ? [] : [p.durationPct]));
+  const parts = [`pedal down ${down.length} / ${a.pedals.length}`];
+  if (t.length) parts.push(`${t.filter((x) => Math.abs(x.pct) <= s.within * 100).length} ${withinLabel(s)}`);
+  if (t.length) parts.push(`median ${signed(quantile(t.map((x) => x.pct), 0.5))} % (${signed(quantile(t.map((x) => x.ms), 0.5))} ms)`);
+  if (held.length) parts.push(`held ${quantile(held, 0.5).toFixed(0)} %`);
+  parts.push(`${a.pedalExtras.length} extra`);
+  if (!a.pedalReceived) parts.push('no pedal signal from the piano');
+  return parts;
 }
 
 const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
