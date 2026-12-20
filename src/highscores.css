@@ -1,0 +1,12 @@
+/* The high-score page, on top of the trainer's style.css. */
+.bar h1 { font-size: 1.2rem; margin: 0; }
+.hs-list { padding: 0 max(1rem, env(safe-area-inset-left)) 2rem; }
+.hs-list section { margin-top: 1.5rem; }
+.hs-list h2 { font-size: 1.1rem; margin: 0 0 .4rem; }
+.hs-list h2 small, .hs-list td small { color: var(--muted); font-weight: normal; }
+.hs-list table { border-collapse: collapse; width: 100%; max-width: 48rem; font-variant-numeric: tabular-nums; }
+.hs-list th, .hs-list td { padding: .35rem .6rem; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.hs-list th { font-size: .85rem; color: var(--muted); font-weight: 600; }
+.hs-list .num { text-align: right; }
+.hs-list tr.top td { font-weight: 700; }
+.hs-list .empty { display: block; color: var(--muted); margin-top: 1.5rem; }

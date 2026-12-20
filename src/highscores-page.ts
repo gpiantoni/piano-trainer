@@ -1,0 +1,113 @@
+// The best whole runs per song and tempo, from this browser's IndexedDB.
+import './style.css';
+import './highscores.css';
+import { topRuns, type HighScoreRun } from './highscores/rank.ts';
+import { exportJson, listRuns } from './highscores/store.ts';
+
+const app = document.querySelector<HTMLElement>('#app')!;
+app.innerHTML = `
+  <header class="bar">
+    <div class="row">
+      <span class="group l"><h1>High scores</h1></span>
+      <span class="m">
+        <div class="seg" id="view" role="radiogroup" aria-label="Runs">
+          <button data-view="top" role="radio">Top runs</button>
+          <button data-view="all" role="radio">All runs</button>
+        </div>
+      </span>
+      <span class="group r"><button id="download">Download</button></span>
+    </div>
+  </header>
+  <p class="status">Tempo runs of the whole piece, both hands, played to the end;
+  re-centered on each run's own offset. The top run at a tempo has the most notes
+  within ±10 %, then ±20 %, then the fewest mistakes (missed + extra keys).</p>
+  <div id="list" class="hs-list"></div>
+`;
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+let view: 'top' | 'all' = 'top';
+let runs: HighScoreRun[] = [];
+
+// 18 Dec 2026, 14:05
+const when = (iso: string) => new Date(iso).toLocaleString('en-GB', {
+  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+});
+const pct = (n: number, total: number) => (total ? Math.round((n / total) * 100) : 0);
+const cell = (tag: 'td' | 'th', text: string, className = '') =>
+  Object.assign(document.createElement(tag), { textContent: text, className });
+const count = (n: number, total: number) => {
+  const td = cell('td', String(n), 'num');
+  td.append(Object.assign(document.createElement('small'), { textContent: ` ${pct(n, total)} %` }));
+  return td;
+};
+
+function render() {
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#view button')) {
+    b.setAttribute('aria-checked', String(b.dataset.view === view));
+  }
+  const list = $('list');
+  if (runs.length === 0) {
+    list.replaceChildren(cell('td', 'No runs yet. A Tempo run of a whole piece, both hands, played to the end, shows up here.', 'empty'));
+    return;
+  }
+  const tops = new Set(topRuns(runs));
+  const songs = new Map<string, HighScoreRun[]>();
+  for (const r of runs) songs.set(r.scoreId, [...(songs.get(r.scoreId) ?? []), r]);
+  // Each song under its latest title.
+  const latest = (rs: HighScoreRun[]) => rs.reduce((a, b) => (b.playedAt > a.playedAt ? b : a));
+  const blocks = [...songs.values()].sort((a, b) => latest(a).title.localeCompare(latest(b).title));
+
+  list.replaceChildren(...blocks.map((rs) => {
+    const { title, composer } = latest(rs);
+    const shown = (view === 'top' ? rs.filter((r) => tops.has(r)) : rs)
+      // Fastest first; within a tempo, newest first.
+      .sort((a, b) => (b.bpm - a.bpm) || b.playedAt.localeCompare(a.playedAt));
+    const section = document.createElement('section');
+    const h = document.createElement('h2');
+    h.textContent = title;
+    if (composer) h.append(Object.assign(document.createElement('small'), { textContent: ` ${composer}` }));
+    const table = document.createElement('table');
+    const head = table.createTHead().insertRow();
+    head.append(...['Tempo', 'Date', '±10 %', '±20 %', 'Mistakes', 'Notes'].map((t, i) => cell('th', t, i > 1 ? 'num' : '')));
+    const body = table.createTBody();
+    for (const r of shown) {
+      const tr = body.insertRow();
+      if (view === 'all' && tops.has(r)) { tr.className = 'top'; tr.title = 'Top run at this tempo'; }
+      tr.append(
+        cell('td', `${r.bpm} bpm · ${pct(r.bpm, r.scoreBpm)} %`),
+        cell('td', when(r.playedAt)),
+        count(r.within10, r.total), count(r.within20, r.total),
+        cell('td', String(r.mistakes), 'num'), cell('td', String(r.total), 'num'),
+      );
+    }
+    section.append(h, table);
+    return section;
+  }));
+}
+
+async function load() {
+  try {
+    runs = await listRuns();
+  } catch (err) {
+    $('list').textContent = `Could not open the high scores: ${(err as Error).message}`;
+    return;
+  }
+  render();
+}
+
+for (const b of document.querySelectorAll<HTMLButtonElement>('#view button')) {
+  b.onclick = () => { view = b.dataset.view as typeof view; render(); };
+}
+
+$('download').onclick = async () => {
+  const url = URL.createObjectURL(new Blob([await exportJson()], { type: 'application/json' }));
+  const a = Object.assign(document.createElement('a'), {
+    href: url, download: `piano-trainer high scores ${new Date().toISOString().slice(0, 10)}.json`,
+  });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+// Back from the trainer's tab: a run just played shows up.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void load(); });
+void load();

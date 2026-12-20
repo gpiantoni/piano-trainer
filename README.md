@@ -81,6 +81,20 @@ npm test         # alignment, calibration, library and section tests (Node, no b
   raw recording as JSON. **⏱** calibrates latency: tap along with 8 clicks once
   per device.
 
+  **High scores** (🏆, beside the 🎹 that shows the piano is connected; its
+  name is in the tooltip): every Tempo run of the whole piece (no **Bars**, or
+  bars covering all of it), with both hands, that runs to the end without
+  **Stop** is kept in this browser: song, bpm, date, notes in the score, notes
+  within ±10 % and ±20 % of a beat, and mistakes (missed notes plus extra keys,
+  at the ±20 % match window). The counts always re-center on the run's own
+  offset, whatever the review strip is set to, so latency calibration doesn't
+  change them. The top run at a bpm has the most within ±10 %, then ±20 %,
+  then the fewest mistakes, then the earliest. After such a run the line
+  under the buttons reads, e.g., `80 bpm · 40 / 312 within ±10 % · top: 45 (18
+  Dec)`. The 🏆 page (`highscores.html`, a new tab) shows the top run per song
+  and bpm, or all runs, and **Download** saves them all as JSON. Follow runs
+  are not counted: their clock restarts, so their numbers don't compare.
+
   **Bars** practises a section: tap the first bar, then the last (either order).
   The other bars go grey; wait mode starts at the first bar, and a tempo run
   counts in one bar before it and stops after the last. Remembered per score;
@@ -193,7 +207,7 @@ as a pickup.
 | 8 | Review in four colour layers: notes, timing, duration, velocity ✅ | measurements, not grades |
 | 9 | Score library: add files / link a folder from the device ✅ | tablet imports a MuseScore export, rescan picks up changes |
 | 10 | Play a section: some bars only ✅ | two taps pick the bars; count-in, run and review cover only them |
-| 11 | Summary + saved sessions | trend across runs, backup export/import |
+| 11 | Summary + saved sessions (high scores ✅) | trend across runs, backup export/import |
 | 12 | PWA on the tablet | offline, home-screen icon, share a score to the app |
 | 13 | Continuous loops, tempo ramp | — |
 

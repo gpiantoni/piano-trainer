@@ -22,6 +22,8 @@ import {
   type Click, type PlayWindow, type Section,
 } from './score/section.ts';
 import { clicksBetween, lastAtOrBefore } from './score/beats.ts';
+import { isWholePiece, scoreRun, verdict, type HighScoreRun } from './highscores/rank.ts';
+import { addRun, listRuns } from './highscores/store.ts';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 app.innerHTML = `
@@ -57,6 +59,7 @@ app.innerHTML = `
           <button id="zoomIn" aria-label="Larger">+</button>
         </div>
         <span id="midi" class="midi"></span>
+        <a id="highscores" class="highscores" href="highscores.html" target="_blank" title="High scores" aria-label="High scores">🏆</a>
       </span>
     </div>
     <div class="row">
@@ -165,6 +168,9 @@ type LastRun = {
 let lastRun: LastRun | undefined;
 // Its median timing offset (real ms, after latencyMs), as re-center uses it.
 let lastOffset: ReturnType<typeof runOffset> | undefined;
+// After a whole tempo run played to the end: its count and the top run at its
+// bpm. Shown while that run is the last one.
+let highScore: { of: LastRun; line: string } | undefined;
 
 const metronome = new Metronome();
 metronome.enabled = store.get('click') !== 'off';
@@ -197,7 +203,8 @@ function paint() {
     el.classList.toggle('hit', s === 'hit');
     el.classList.toggle('muted', muted.has(id));
   }
-  $('progress').textContent = mode === 'tempo' || !practice ? ''
+  $('progress').textContent = mode === 'tempo' ? (lastRun && highScore?.of === lastRun ? highScore.line : '')
+    : !practice ? ''
     : practice.done ? `Done · ${practice.wrong} wrong`
     : `${practice.cursor} / ${practice.chords.length} played · ${practice.wrong} wrong`;
   drawCount();
@@ -571,6 +578,7 @@ async function startRun() {
   soundHint.hidden = true;
   review.clear();
   lastRun = undefined;
+  paint();
   await metronome.prepare();          // inside the tap: audio may start
   run = new TempoRun(timing, speed, latencyMs, playWindow(timing, section));
   metronome.play(run.clicks);
@@ -614,7 +622,8 @@ function finishRun() {
   const reachedMusic = finished && finished.scoreTime() > finished.window.startMs;
   const untilMs = finished ? performance.now() - finished.t0 : 0;
   // Ran out rather than Stop. Asked before stopRun(), after which it reads 'finished' either way.
-  if (finished?.phase() === 'finished') openingFrom = performance.now() + waitAfter(finished);
+  const ranOut = finished?.phase() === 'finished';
+  if (ranOut) openingFrom = performance.now() + waitAfter(finished!);
   stopRun();
   if (!finished || !reachedMusic) return;
   lastRun = {
@@ -622,6 +631,7 @@ function finishRun() {
     latencyMs: finished.latencyMs, recordedAt: new Date().toISOString(), window: finished.window,
   };
   analyse();
+  if (ranOut) void recordHighScore(lastRun);
   startStop.textContent = 'Play again';
   scrollToStart();
 }
@@ -656,6 +666,27 @@ function analyse() {
     ? wide
     : align(timing.events, recording, runSpeed, { ...base, maxOffsetBeats, biasMs }, timing.pedals);
   review.show(chosen, runSpeed, offset);
+}
+
+// A whole tempo run, both hands, played to the end: counted, compared with
+// the earlier runs at its bpm, and kept. Anything else is not a high score.
+async function recordHighScore(r: LastRun) {
+  if (!loaded || !timing || hands !== 'both' || r.mode !== 'tempo' || !isWholePiece(r.window, timing.measures.length)) return;
+  const entry = loaded, base = scoreBpm(timing);
+  const counts = scoreRun(timing.events, r.recording, r.speed, r.untilMs, r.window, timing.pedals);
+  if (counts.total === 0) return;
+  const run: HighScoreRun = {
+    id: crypto.randomUUID(), scoreId: entry.id, title: entry.title, composer: entry.composer,
+    bpm: Math.round(r.speed * base), scoreBpm: Math.round(base), playedAt: r.recordedAt, ...counts,
+  };
+  try {
+    const earlier = await listRuns();
+    await addRun(run);
+    highScore = { of: r, line: verdict(earlier, run) };
+  } catch (err) {
+    highScore = { of: r, line: `High score not saved: ${(err as Error).message}` };
+  }
+  paint();
 }
 
 function downloadRun() {
@@ -763,7 +794,9 @@ calibRun.onclick = () => {
   if (next === undefined || !lastRun) return;
   // Re-read the last run as if it had been recorded with the new latency.
   const shift = next - lastRun.latencyMs;
+  const was = lastRun;
   lastRun = { ...lastRun, latencyMs: next, recording: lastRun.recording.map((ev) => ({ ...ev, t: ev.t - shift })) };
+  if (highScore?.of === was) highScore.of = lastRun;   // re-centered, its count is the same
   latencyMs = next;
   store.set('latencyMs', String(latencyMs));
   showLatency();
@@ -1053,13 +1086,15 @@ $('library').onclick = () => { stopRun(); library.open(); };
 
 listenMidi(onNote, (s) => {
   const midi = $('midi');
-  midi.className = `midi ${s.kind === 'ready' && s.inputs.length ? 'ok' : 'bad'}`;
+  const ok = s.kind === 'ready' && s.inputs.length > 0;
+  midi.className = `midi ${ok ? 'ok' : 'bad'}`;
+  // Working: just the keyboard, the inputs in its tooltip. Not working: say why.
   midi.textContent =
     s.kind === 'unsupported' ? 'No Web MIDI — use Chrome'
     : s.kind === 'denied' ? 'MIDI blocked'
-    : s.inputs.length ? `🎹 ${s.inputs.join(', ')}`
+    : ok ? '🎹'
     : 'No piano connected';
-  midi.title = s.kind === 'denied' ? s.message : midi.textContent;
+  midi.title = s.kind === 'denied' ? s.message : s.kind === 'ready' && ok ? s.inputs.join(', ') : midi.textContent;
 });
 
 // Dev only: play without a piano from the console.
@@ -1076,7 +1111,8 @@ if (import.meta.env.DEV) {
     __review: () => review,
     // Feed a recording as if a run just finished, e.g. from a saved run file.
     // `untilMs` (real ms from t0) simulates stopping a tempo run early.
-    __replay: (recording: NoteEvent[], runSpeed = speed, untilMs = Infinity, runMode: 'tempo' | 'follow' = 'tempo') => {
+    // `asComplete`: as a tempo run that ran out, so it may go on the high scores.
+    __replay: (recording: NoteEvent[], runSpeed = speed, untilMs = Infinity, runMode: 'tempo' | 'follow' = 'tempo', asComplete = false) => {
       if (mode !== runMode) setMode(runMode);
       if (!timing) return;
       lastRun = {
@@ -1085,6 +1121,7 @@ if (import.meta.env.DEV) {
       };
       analyse();
       paint();
+      if (asComplete) void recordHighScore(lastRun);
     },
     __timing: () => timing,
   });

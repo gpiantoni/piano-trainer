@@ -99,7 +99,9 @@ body {
 .count span.sub { width: .8rem; height: .8rem; border: 2px solid currentColor; background: none; }
 .count span.sub.now { border-color: var(--cursor); background: var(--cursor); }
 
-.midi { font-size: .8rem; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.midi { font-size: .75rem; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.highscores { font-size: 1rem; text-decoration: none; }
+.highscores:hover { filter: brightness(1.15); }
 .midi.ok { color: var(--accent); }
 .midi.bad { color: var(--wrong); }
 

@@ -1,0 +1,82 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { OFFSET_MIN_NOTES } from '../src/engine/align.ts';
+import { better, isWholePiece, scoreRun, topRuns, verdict, type HighScoreRun } from '../src/highscores/rank.ts';
+import type { ExpectedEvent, NoteEvent } from '../src/types.ts';
+
+// Quarter notes at 120 bpm (beat = 500 ms), a scale up and down so pitches repeat sparsely.
+const BEAT = 500;
+const N = OFFSET_MIN_NOTES + 10;
+const notes: ExpectedEvent[] = Array.from({ length: N }, (_, i) => ({
+  id: `n${i}`, tiedIds: [], pitch: 48 + (i % 24), staff: i % 2 ? 2 : 1,
+  onMs: i * BEAT, offMs: (i + 1) * BEAT, beatMs: BEAT, measure: Math.floor(i / 4),
+}));
+const WHOLE = { startMs: 0, endMs: N * BEAT };
+
+// Each note at its time plus `late(i)` ms; `skip` leaves notes out.
+function perform(late: (i: number) => number, skip = new Set<number>()): NoteEvent[] {
+  return notes.flatMap((e, i): NoteEvent[] => skip.has(i) ? [] : [
+    { type: 'on', pitch: e.pitch, velocity: 64, t: e.onMs + late(i) },
+    { type: 'off', pitch: e.pitch, velocity: 0, t: e.onMs + late(i) + 400 },
+  ]).sort((a, b) => a.t - b.t);
+}
+
+test('a steady lag counts as within once re-centered', () => {
+  const k = scoreRun(notes, perform(() => 80), 1, Infinity, WHOLE);
+  assert.equal(k.total, N);
+  assert.equal(k.within10, N);
+  assert.equal(k.within20, N);
+  assert.equal(k.mistakes, 0);
+  assert.equal(k.offsetMs, 80);
+});
+
+test('±10 % counts no more than ±20 %; mistakes are missed plus extra', () => {
+  // Every third note 75 ms late (15 % of a beat): within ±20 % only.
+  const rec = perform((i) => (i % 3 === 0 ? 75 : 0), new Set([5, 6]));
+  rec.push({ type: 'on', pitch: 100, velocity: 64, t: 10_000 }, { type: 'off', pitch: 100, velocity: 0, t: 10_100 });
+  const k = scoreRun(notes, rec, 1, Infinity, WHOLE);
+  assert.equal(k.offsetMs, 0);
+  assert.ok(k.within10 <= k.within20);
+  assert.equal(k.within20, N - 2);
+  assert.equal(k.within10, N - 2 - notes.filter((_, i) => i % 3 === 0 && i !== 6).length);
+  assert.equal(k.mistakes, 3);
+});
+
+const run = (p: Partial<HighScoreRun>): HighScoreRun => ({
+  id: 'x', scoreId: 's', title: 'T', composer: '', bpm: 80, scoreBpm: 100, playedAt: '2026-12-18T10:00:00Z',
+  total: 100, within10: 40, within20: 60, mistakes: 5, offsetMs: 0, ...p,
+});
+
+test('ranking: ±10 %, then ±20 %, then fewer mistakes, then earlier', () => {
+  assert.ok(better(run({ within10: 41, within20: 0 }), run({})) > 0);
+  assert.ok(better(run({ within20: 61, mistakes: 20 }), run({})) > 0);
+  assert.ok(better(run({ mistakes: 4 }), run({})) > 0);
+  assert.ok(better(run({ playedAt: '2026-12-17T10:00:00Z' }), run({})) > 0);
+  assert.equal(better(run({}), run({})), 0);
+});
+
+test('topRuns: one per score and bpm', () => {
+  const runs = [
+    run({ id: 'a', within10: 40 }), run({ id: 'b', within10: 45 }),
+    run({ id: 'c', bpm: 90, within10: 10 }), run({ id: 'd', scoreId: 't', within10: 1 }),
+  ];
+  assert.deepEqual(topRuns(runs).map((r) => r.id).sort(), ['b', 'c', 'd']);
+});
+
+test('whole piece: no section, or every bar', () => {
+  assert.ok(isWholePiece({}, 17));
+  assert.ok(isWholePiece({ section: { from: 0, to: 16 } }, 17));
+  assert.ok(!isWholePiece({ section: { from: 0, to: 15 } }, 17));
+  assert.ok(!isWholePiece({ section: { from: 1, to: 16 } }, 17));
+});
+
+test('verdict: first run, new top, not the top', () => {
+  const top = run({ id: 'a', within10: 45 });
+  const other = run({ id: 'z', bpm: 90, within10: 99 });
+  assert.equal(verdict([other], run({ id: 'n' })), '80 bpm · 40 / 100 within ±10 % · first full run at 80 bpm');
+  assert.equal(verdict([top, other], run({ id: 'n', within10: 50 })), '80 bpm · 50 / 100 within ±10 % · top (was 45, 18 Dec)');
+  assert.equal(verdict([top], run({ id: 'n' })), '80 bpm · 40 / 100 within ±10 % · top: 45 (18 Dec)');
+  // A tie is not a new top: the earlier run stays.
+  assert.equal(verdict([top], run({ id: 'n', within10: 45, playedAt: '2026-12-20T10:00:00Z' })),
+    '80 bpm · 45 / 100 within ±10 % · top: 45 (18 Dec)');
+});
