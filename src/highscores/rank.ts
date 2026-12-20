@@ -2,7 +2,7 @@ import { align, runOffset } from '../engine/align.ts';
 import { DEFAULT_SETTINGS, context, counts } from '../review/layers.ts';
 import { TIMING_CRITERIA, WIDEST_WINDOW } from '../review/palettes.ts';
 import type { PlayWindow } from '../score/section.ts';
-import type { ExpectedEvent, NoteEvent, PedalMark } from '../types.ts';
+import type { ExpectedEvent, NoteEvent, PedalMark, PlayedNote } from '../types.ts';
 
 // High scores: Tempo runs of the whole piece, both hands, played to the end.
 // Counted by one fixed rule, whatever the review strip is set to: always
@@ -21,9 +21,38 @@ export type HighScoreRun = {
   within20: number;       // within ±20 %
   mistakes: number;       // missed + extra keys, at the ±20 % match window
   offsetMs: number | null;   // the re-center offset; null below OFFSET_MIN_NOTES timed notes
+  // Not ranked, and missing from runs kept before they were counted:
+  held90?: number;        // notes without pedal and not staccato, held ≥ 90 % of their written length
+  unpedalled?: number;    // …out of this many
+  onTop?: number;         // chords with a right-hand note whose highest note was the loudest
+  chords?: number;        // …out of this many
 };
 
-export type RunCounts = Pick<HighScoreRun, 'total' | 'within10' | 'within20' | 'mistakes' | 'offsetMs'>;
+export type RunCounts = Pick<HighScoreRun,
+  'total' | 'within10' | 'within20' | 'mistakes' | 'offsetMs' | 'held90' | 'unpedalled' | 'onTop' | 'chords'>;
+
+// Of the notes played: those without pedal and not staccato, and how many of
+// them were held at least 90 % of their written length.
+export function heldCounts(notes: PlayedNote[]) {
+  const pct = notes.flatMap((n) => (n.status === 'played' && !n.pedal && !n.expected.staccato && n.durationPct !== undefined
+    ? [n.durationPct] : []));
+  return { held90: pct.filter((p) => p >= 90).length, unpedalled: pct.length };
+}
+
+// Notes played together (same written onset, two or more, one of them in the
+// right hand): how often the highest was louder than every other.
+export function voicingCounts(notes: PlayedNote[]) {
+  const at = new Map<number, PlayedNote[]>();
+  for (const n of notes) if (n.status === 'played') at.set(n.expected.onMs, [...(at.get(n.expected.onMs) ?? []), n]);
+  let onTop = 0, chords = 0;
+  for (const ns of at.values()) {
+    if (ns.length < 2 || !ns.some((n) => n.expected.staff === 1)) continue;
+    chords++;
+    const top = ns.reduce((a, b) => (b.expected.pitch > a.expected.pitch ? b : a));
+    if (ns.every((n) => n === top || n.velocity! < top.velocity!)) onTop++;
+  }
+  return { onTop, chords };
+}
 
 export function scoreRun(
   events: ExpectedEvent[],
@@ -49,6 +78,9 @@ export function scoreRun(
     within20: twenty.k.within,
     mistakes: twenty.k.missed + extras,
     offsetMs: offset.ms ?? null,
+    // Played notes as the ±20 % alignment found them.
+    ...heldCounts(twenty.a.notes),
+    ...voicingCounts(twenty.a.notes),
   };
 }
 

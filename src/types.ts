@@ -18,6 +18,7 @@ export type ExpectedEvent = {
   staff: Staff;
   beatMs: number;     // one beat (the meter's pulse) at this note, at 1.0x
   measure: number;    // 0-based bar index in performance order
+  staccato?: boolean; // staccato, staccatissimo or spiccato: short on purpose
 };
 
 // A pedal sign in the score: Ped. (down) or * (up). A change sign is both, up

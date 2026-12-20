@@ -24,7 +24,9 @@ app.innerHTML = `
   </header>
   <p class="status">Tempo runs of the whole piece, both hands, played to the end;
   re-centered on each run's own offset. The top run at a tempo has the most notes
-  within ±10 %, then ±20 %, then the fewest mistakes (missed + extra keys).</p>
+  within ±10 %, then ±20 %, then the fewest mistakes (missed + extra keys).
+  Not ranked: notes without pedal and not staccato held at least 90 % of
+  their length, and chords whose highest note was the loudest.</p>
   <p id="importStatus" class="status" hidden></p>
   <div id="list" class="hs-list"></div>
 `;
@@ -43,6 +45,13 @@ const cell = (tag: 'td' | 'th', text: string, className = '') =>
 const count = (n: number, total: number) => {
   const td = cell('td', String(n), 'num');
   td.append(Object.assign(document.createElement('small'), { textContent: ` ${pct(n, total)} %` }));
+  return td;
+};
+
+// Not ranked: "x / y", or — for runs kept before these were counted, or none to count.
+const outOf = (n: number | undefined, of: number | undefined, what: string) => {
+  const td = cell('td', n === undefined || !of ? '—' : `${n} / ${of}`, 'num');
+  td.title = of === undefined ? 'Not counted for this run' : `${what}: ${of}`;
   return td;
 };
 
@@ -73,7 +82,7 @@ function render() {
     if (composer) h.append(Object.assign(document.createElement('small'), { textContent: ` ${composer}` }));
     const table = document.createElement('table');
     const head = table.createTHead().insertRow();
-    head.append(...['Tempo', 'Date', 'Notes', '±10 %', '±20 %', 'Mistakes'].map((t, i) => cell('th', t, i > 1 ? 'num' : '')));
+    head.append(...['Tempo', 'Date', 'Notes', '±10 %', '±20 %', 'Mistakes', 'Held ≥ 90 %', 'Melody on top'].map((t, i) => cell('th', t, i > 1 ? 'num' : '')));
     const body = table.createTBody();
     for (const r of shown) {
       const tr = body.insertRow();
@@ -84,6 +93,8 @@ function render() {
         cell('td', String(r.total), 'num'),
         count(r.within10, r.total), count(r.within20, r.total),
         cell('td', String(r.mistakes), 'num'),
+        outOf(r.held90, r.unpedalled, 'Notes without pedal and not staccato'),
+        outOf(r.onTop, r.chords, 'Chords with a right-hand note'),
       );
     }
     section.append(h, table);

@@ -89,7 +89,11 @@ npm test         # alignment, calibration, library and section tests (Node, no b
   at the ±20 % match window). The counts always re-center on the run's own
   offset, whatever the review strip is set to, so latency calibration doesn't
   change them. The top run at a bpm has the most within ±10 %, then ±20 %,
-  then the fewest mistakes, then the earliest. After such a run the line
+  then the fewest mistakes, then the earliest. Two more counts, not ranked:
+  **Held ≥ 90 %** (notes played without pedal and not staccato, held at least
+  90 % of their written length) and **Melody on top** (notes played together,
+  one of them in the right hand, where the highest was louder than all the
+  others). After such a run the line
   under the buttons reads, e.g., `80 bpm · 40 / 312 within ±10 % · top: 45 (18
   Dec)`. The 🏆 page (`highscores.html`, a new tab) shows the top run per song
   and bpm, or all runs; **Download** saves them all as JSON, and **Import…**

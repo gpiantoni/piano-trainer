@@ -58,6 +58,30 @@ function staffLinks(mei: string): Map<string, Staff> {
   return links;
 }
 
+// Notes marked short: staccato, staccatissimo, spiccato. Verovio writes
+// <artic artic="stacc"/> inside the note, or inside a chord for all its notes.
+export function staccatoIds(mei: string): Set<string> {
+  const out = new Set<string>();
+  let note: string | undefined;                 // inside this <note>…</note>
+  let chord: { ids: string[]; short: boolean } | undefined;
+  for (const [tag, name] of mei.matchAll(/<\/?(chord|note|artic)\b[^>]*>/g)) {
+    const closing = tag.startsWith('</'), selfClosing = tag.endsWith('/>');
+    if (name === 'chord') {
+      if (closing) { if (chord?.short) chord.ids.forEach((id) => out.add(id)); chord = undefined; }
+      else if (!selfClosing) chord = { ids: [], short: false };
+    } else if (name === 'note') {
+      if (closing) { note = undefined; continue; }
+      const id = tag.match(/xml:id="([^"]+)"/)?.[1];
+      if (id) chord?.ids.push(id);
+      note = selfClosing ? undefined : id;
+    } else if (!closing && /\sartic="[^"]*\b(stacc|stacciss|spicc)\b/.test(tag)) {
+      if (note) out.add(note);
+      else if (chord) chord.short = true;
+    }
+  }
+  return out;
+}
+
 type PedalSign = { id: string; down: boolean; tstamp?: number; startid?: string; line?: boolean };
 
 // measure id -> its pedal signs. Verovio's MusicXML import writes
@@ -125,6 +149,7 @@ export function buildTimeline(tk: VerovioToolkit): ScoreTiming {
   const mei = tk.getMEI();
   const tieStartOf = tieLinks(mei);
   const staffOf = staffLinks(mei);
+  const staccato = staccatoIds(mei);
   const root = (id: string) => {
     let cur = id;
     for (let s = tieStartOf.get(cur); s; s = tieStartOf.get(cur)) cur = s;   // chains a→b→c
@@ -148,6 +173,7 @@ export function buildTimeline(tk: VerovioToolkit): ScoreTiming {
     events.set(id, {
       id, tiedIds: [], pitch, onMs, offMs: offAt.get(id) ?? onMs,
       staff: staffOf.get(id) ?? 1, beatMs: 0, measure: 0,
+      ...(staccato.has(id) ? { staccato: true } : {}),
     });
   }
   for (const id of onAt.keys()) {

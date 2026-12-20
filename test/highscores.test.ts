@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OFFSET_MIN_NOTES } from '../src/engine/align.ts';
-import { better, isWholePiece, scoreRun, topRuns, verdict, type HighScoreRun } from '../src/highscores/rank.ts';
-import type { ExpectedEvent, NoteEvent } from '../src/types.ts';
+import { better, heldCounts, isWholePiece, scoreRun, topRuns, verdict, voicingCounts, type HighScoreRun } from '../src/highscores/rank.ts';
+import { staccatoIds } from '../src/score/timeline.ts';
+import type { ExpectedEvent, NoteEvent, PlayedNote, Staff } from '../src/types.ts';
 
 // Quarter notes at 120 bpm (beat = 500 ms), a scale up and down so pitches repeat sparsely.
 const BEAT = 500;
@@ -79,4 +80,41 @@ test('verdict: first run, new top, not the top', () => {
   // A tie is not a new top: the earlier run stays.
   assert.equal(verdict([top], run({ id: 'n', within10: 45, playedAt: '2026-12-20T10:00:00Z' })),
     '80 bpm · 45 / 100 within ±10 % · top: 45 (18 Dec)');
+});
+
+test('staccato: on a note, or on a chord for all its notes', () => {
+  const mei = `
+    <note xml:id="a" dur="4"><artic xml:id="x1" artic="stacc" /></note>
+    <note xml:id="b" dur="4" />
+    <note xml:id="c" dur="4"><accid accid="s" /></note>
+    <chord xml:id="ch" dur="4"><artic xml:id="x2" artic="stacciss" /><note xml:id="d" /><note xml:id="e" /></chord>
+    <chord xml:id="ch2" dur="4"><note xml:id="f"><artic artic="acc" /></note><note xml:id="g" /></chord>`;
+  assert.deepEqual([...staccatoIds(mei)].sort(), ['a', 'd', 'e']);
+});
+
+const played = (p: { pitch: number; staff?: Staff; onMs?: number; velocity?: number; durationPct?: number; pedal?: boolean; staccato?: boolean; missed?: boolean }): PlayedNote => ({
+  expected: { id: `${p.pitch}@${p.onMs ?? 0}`, tiedIds: [], pitch: p.pitch, onMs: p.onMs ?? 0, offMs: 500, staff: p.staff ?? 1, beatMs: 500, measure: 0, staccato: p.staccato },
+  status: p.missed ? 'missed' : 'played', velocity: p.velocity ?? 64, durationPct: p.durationPct, pedal: p.pedal ?? false,
+});
+
+test('held ≥ 90 %: only notes played without pedal and not staccato', () => {
+  const k = heldCounts([
+    played({ pitch: 60, durationPct: 95 }), played({ pitch: 62, durationPct: 90 }), played({ pitch: 64, durationPct: 70 }),
+    played({ pitch: 65, durationPct: 40, pedal: true }), played({ pitch: 67, durationPct: 30, staccato: true }),
+    played({ pitch: 69 }),                               // still held at the end: no duration
+    played({ pitch: 71, missed: true }),
+  ]);
+  assert.deepEqual(k, { held90: 2, unpedalled: 3 });
+});
+
+test('melody on top: the highest note strictly the loudest, chords with a right-hand note', () => {
+  const k = voicingCounts([
+    played({ pitch: 72, velocity: 80, onMs: 0 }), played({ pitch: 48, staff: 2, velocity: 50, onMs: 0 }),       // on top
+    played({ pitch: 72, velocity: 60, onMs: 500 }), played({ pitch: 67, velocity: 60, onMs: 500 }),             // a tie: not
+    played({ pitch: 74, velocity: 50, onMs: 1000 }), played({ pitch: 50, staff: 2, velocity: 70, onMs: 1000 }), // left hand louder
+    played({ pitch: 55, staff: 2, velocity: 70, onMs: 1500 }), played({ pitch: 52, staff: 2, onMs: 1500 }),    // left hand only: not a chord here
+    played({ pitch: 76, onMs: 2000 }),                                                                         // one note
+    played({ pitch: 79, onMs: 2500, velocity: 90 }), played({ pitch: 60, staff: 2, onMs: 2500, missed: true }),  // the other missed
+  ]);
+  assert.deepEqual(k, { onTop: 1, chords: 3 });
 });
