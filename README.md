@@ -91,9 +91,12 @@ npm test         # alignment, calibration, library and section tests (Node, no b
   change them. The top run at a bpm has the most within ±10 %, then ±20 %,
   then the fewest mistakes, then the earliest. Two more counts, not ranked:
   **Held ≥ 90 %** (notes played without pedal and not staccato, held at least
-  90 % of their written length) and **Melody on top** (notes played together,
-  one of them in the right hand, where the highest was louder than all the
-  others). After such a run the line
+  90 % of their written length), **Pedal ≥ 85 %** (written pedal spans with
+  the pedal down for at least 85 % of the span, Ped. to its lift) and **Melody
+  on top** (notes played together, one of them in the right hand, where the
+  highest was louder than all the others). Each run keeps its recording (about
+  100 KB for five minutes), in the browser and in the download, so all of
+  this can be counted again later. After such a run the line
   under the buttons reads, e.g., `80 bpm · 40 / 312 within ±10 % · top: 45 (18
   Dec)`. The 🏆 page (`highscores.html`, a new tab) shows the top run per song
   and bpm, or all runs; **Download** saves them all as JSON, and **Import…**

@@ -2,7 +2,7 @@ import { align, runOffset } from '../engine/align.ts';
 import { DEFAULT_SETTINGS, context, counts } from '../review/layers.ts';
 import { TIMING_CRITERIA, WIDEST_WINDOW } from '../review/palettes.ts';
 import type { PlayWindow } from '../score/section.ts';
-import type { ExpectedEvent, NoteEvent, PedalMark, PlayedNote } from '../types.ts';
+import type { ExpectedEvent, NoteEvent, PedalMark, PlayedNote, PlayedPedal } from '../types.ts';
 
 // High scores: Tempo runs of the whole piece, both hands, played to the end.
 // Counted by one fixed rule, whatever the review strip is set to: always
@@ -26,10 +26,38 @@ export type HighScoreRun = {
   unpedalled?: number;    // …out of this many
   onTop?: number;         // chords with a right-hand note whose highest note was the loudest
   chords?: number;        // …out of this many
+  pedalHeld?: number;     // written pedal spans held down ≥ 85 % of the span (Ped. to its lift)
+  pedalSpans?: number;    // …out of this many: the spans the score lifts
+  // The run itself, so every count can be worked out again later. Missing
+  // from runs kept before 2026-12-20's change.
+  run?: SavedRun;
+};
+
+// What scoreRun needs besides the score. untilMs: Infinity (null in JSON) when
+// the run went to the end.
+export type SavedRun = {
+  recording: NoteEvent[];
+  speed: number;
+  untilMs: number | null;
+  latencyMs: number;      // already applied to the recording; for the record
+  window: Pick<PlayWindow, 'startMs' | 'endMs' | 'section'>;
 };
 
 export type RunCounts = Pick<HighScoreRun,
-  'total' | 'within10' | 'within20' | 'mistakes' | 'offsetMs' | 'held90' | 'unpedalled' | 'onTop' | 'chords'>;
+  'total' | 'within10' | 'within20' | 'mistakes' | 'offsetMs' | 'held90' | 'unpedalled' | 'onTop' | 'chords'
+  | 'pedalHeld' | 'pedalSpans'>;
+
+export const PEDAL_HELD_PCT = 85;
+
+// The written pedal spans that end in a lift, and how many of them the pedal
+// was down for at least 85 % of. A span never pressed counts as not held; one
+// still down when the run ended, as held.
+export function pedalCounts(pedals: PlayedPedal[]) {
+  const spans = pedals.filter((p) => p.end);
+  const held = spans.filter((p) => p.atMs !== undefined
+    && (p.heldMs === undefined || (p.durationPct ?? 0) >= PEDAL_HELD_PCT));
+  return { pedalHeld: held.length, pedalSpans: spans.length };
+}
 
 // Of the notes played: those without pedal and not staccato, and how many of
 // them were held at least 90 % of their written length.
@@ -81,6 +109,7 @@ export function scoreRun(
     // Played notes as the ±20 % alignment found them.
     ...heldCounts(twenty.a.notes),
     ...voicingCounts(twenty.a.notes),
+    ...pedalCounts(twenty.a.pedals),
   };
 }
 

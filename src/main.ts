@@ -678,6 +678,10 @@ async function recordHighScore(r: LastRun) {
   const run: HighScoreRun = {
     id: crypto.randomUUID(), scoreId: entry.id, title: entry.title, composer: entry.composer,
     bpm: Math.round(r.speed * base), scoreBpm: Math.round(base), playedAt: r.recordedAt, ...counts,
+    run: {
+      recording: r.recording, speed: r.speed, untilMs: Number.isFinite(r.untilMs) ? r.untilMs : null,
+      latencyMs: r.latencyMs, window: { startMs: r.window.startMs, endMs: r.window.endMs, section: r.window.section },
+    },
   };
   try {
     const earlier = await listRuns();

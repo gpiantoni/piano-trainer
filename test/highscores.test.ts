@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OFFSET_MIN_NOTES } from '../src/engine/align.ts';
-import { better, heldCounts, isWholePiece, scoreRun, topRuns, verdict, voicingCounts, type HighScoreRun } from '../src/highscores/rank.ts';
+import { better, heldCounts, pedalCounts, isWholePiece, scoreRun, topRuns, verdict, voicingCounts, type HighScoreRun } from '../src/highscores/rank.ts';
 import { staccatoIds } from '../src/score/timeline.ts';
-import type { ExpectedEvent, NoteEvent, PlayedNote, Staff } from '../src/types.ts';
+import type { ExpectedEvent, NoteEvent, PedalMark, PlayedNote, PlayedPedal, Staff } from '../src/types.ts';
 
 // Quarter notes at 120 bpm (beat = 500 ms), a scale up and down so pitches repeat sparsely.
 const BEAT = 500;
@@ -117,4 +117,19 @@ test('melody on top: the highest note strictly the loudest, chords with a right-
     played({ pitch: 79, onMs: 2500, velocity: 90 }), played({ pitch: 60, staff: 2, onMs: 2500, missed: true }),  // the other missed
   ]);
   assert.deepEqual(k, { onTop: 1, chords: 3 });
+});
+
+test('pedal ≥ 85 %: spans the score lifts, held down at least 85 % of the span', () => {
+  const mark = (t: number, down: boolean): PedalMark => ({ id: `p${t}${down}`, down, t, beatMs: 500 });
+  const span = (p: Partial<PlayedPedal>): PlayedPedal => ({ mark: mark(0, true), end: mark(1500, false), ...p });
+  const k = pedalCounts([
+    span({ atMs: 0, heldMs: 1350, durationPct: 90 }),     // held
+    span({ atMs: 0, heldMs: 1275, durationPct: 85 }),     // just held
+    span({ atMs: 0, heldMs: 1200, durationPct: 80 }),     // not
+    span({ atMs: 0, heldMs: 1800, durationPct: 120 }),    // too long still counts as held
+    span({}),                                             // never pressed
+    span({ atMs: 0 }),                                    // still down at the end of the run
+    { mark: mark(9000, true), atMs: 9000 },               // the score never lifts it: not counted
+  ]);
+  assert.deepEqual(k, { pedalHeld: 4, pedalSpans: 6 });
 });
