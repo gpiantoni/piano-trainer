@@ -92,7 +92,9 @@ npm test         # alignment, calibration, library and section tests (Node, no b
   then the fewest mistakes, then the earliest. After such a run the line
   under the buttons reads, e.g., `80 bpm · 40 / 312 within ±10 % · top: 45 (18
   Dec)`. The 🏆 page (`highscores.html`, a new tab) shows the top run per song
-  and bpm, or all runs, and **Download** saves them all as JSON. Follow runs
+  and bpm, or all runs; **Download** saves them all as JSON, and **Import…**
+  merges such a file back in (from a backup, or another device; a run already
+  there is not added twice). Follow runs
   are not counted: their clock restarts, so their numbers don't compare.
 
   **Bars** practises a section: tap the first bar, then the last (either order).

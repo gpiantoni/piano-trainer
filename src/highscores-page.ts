@@ -2,7 +2,7 @@
 import './style.css';
 import './highscores.css';
 import { topRuns, type HighScoreRun } from './highscores/rank.ts';
-import { exportJson, listRuns } from './highscores/store.ts';
+import { exportJson, importJson, listRuns } from './highscores/store.ts';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 app.innerHTML = `
@@ -15,12 +15,17 @@ app.innerHTML = `
           <button data-view="all" role="radio">All runs</button>
         </div>
       </span>
-      <span class="group r"><button id="download">Download</button></span>
+      <span class="group r">
+        <button id="import">Import…</button>
+        <input id="importFile" type="file" accept=".json,application/json" hidden />
+        <button id="download">Download</button>
+      </span>
     </div>
   </header>
   <p class="status">Tempo runs of the whole piece, both hands, played to the end;
   re-centered on each run's own offset. The top run at a tempo has the most notes
   within ±10 %, then ±20 %, then the fewest mistakes (missed + extra keys).</p>
+  <p id="importStatus" class="status" hidden></p>
   <div id="list" class="hs-list"></div>
 `;
 
@@ -106,6 +111,24 @@ $('download').onclick = async () => {
   });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+// A Download file, from this device or another: merged in.
+const importFile = $<HTMLInputElement>('importFile');
+$('import').onclick = () => importFile.click();
+importFile.onchange = async () => {
+  const file = importFile.files?.[0];
+  importFile.value = '';
+  if (!file) return;
+  const out = $('importStatus');
+  out.hidden = false;
+  try {
+    const n = await importJson(await file.text());
+    out.textContent = `${file.name}: ${n} run${n === 1 ? '' : 's'} imported.`;
+    await load();
+  } catch (err) {
+    out.textContent = `${file.name}: not imported, ${(err as Error).message}.`;
+  }
 };
 
 // Back from the trainer's tab: a run just played shows up.
