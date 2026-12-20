@@ -73,7 +73,7 @@ function render() {
     if (composer) h.append(Object.assign(document.createElement('small'), { textContent: ` ${composer}` }));
     const table = document.createElement('table');
     const head = table.createTHead().insertRow();
-    head.append(...['Tempo', 'Date', '±10 %', '±20 %', 'Mistakes', 'Notes'].map((t, i) => cell('th', t, i > 1 ? 'num' : '')));
+    head.append(...['Tempo', 'Date', 'Notes', '±10 %', '±20 %', 'Mistakes'].map((t, i) => cell('th', t, i > 1 ? 'num' : '')));
     const body = table.createTBody();
     for (const r of shown) {
       const tr = body.insertRow();
@@ -81,8 +81,9 @@ function render() {
       tr.append(
         cell('td', `${r.bpm} bpm · ${pct(r.bpm, r.scoreBpm)} %`),
         cell('td', when(r.playedAt)),
+        cell('td', String(r.total), 'num'),
         count(r.within10, r.total), count(r.within20, r.total),
-        cell('td', String(r.mistakes), 'num'), cell('td', String(r.total), 'num'),
+        cell('td', String(r.mistakes), 'num'),
       );
     }
     section.append(h, table);
