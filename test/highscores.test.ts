@@ -134,10 +134,10 @@ test('pedal ≥ 85 %: spans the score lifts, held down at least 85 % of the span
   assert.deepEqual(k, { pedalHeld: 4, pedalSpans: 6 });
 });
 
-test('pedal down ±20 %: every written Ped., re-centered', () => {
+test('pedal down ±10 %: every written Ped., re-centered', () => {
   const mark: PedalMark = { id: 'p', down: true, t: 0, beatMs: 500 };
   const down = (deltaMs?: number): PlayedPedal => ({ mark, ...(deltaMs === undefined ? {} : { atMs: deltaMs, deltaMs }) });
-  // Beat 500 ms at speed 1: ±100 ms around the 50 ms offset.
-  const k = pedalDownCounts([down(50), down(150), down(-50), down(151), down(-51), down()], 50, 1);
+  // Beat 500 ms at speed 1: ±50 ms around the 50 ms offset.
+  const k = pedalDownCounts([down(50), down(100), down(0), down(101), down(-1), down()], 50, 1);
   assert.deepEqual(k, { pedalOnTime: 3, pedalDowns: 6 });
 });

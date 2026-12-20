@@ -26,7 +26,7 @@ app.innerHTML = `
   re-centered on each run's own offset. The top run at a tempo has the most notes
   within ±10 %, then ±20 %, then the fewest mistakes (missed + extra keys).
   Not ranked: notes without pedal and not staccato held at least 90 % of
-  their length, written pedals pressed within ±20 % of a beat, written pedal
+  their length, written pedals pressed within ±10 % of a beat, written pedal
   spans with the pedal down at least 85 % of the span, and chords whose highest note was the loudest. Each run keeps its
   recording, so these can be counted again.</p>
   <p id="importStatus" class="status" hidden></p>
@@ -84,7 +84,7 @@ function render() {
     if (composer) h.append(Object.assign(document.createElement('small'), { textContent: ` ${composer}` }));
     const table = document.createElement('table');
     const head = table.createTHead().insertRow();
-    head.append(...['Tempo', 'Date', 'Notes', '±10 %', '±20 %', 'Mistakes', 'Held ≥ 90 %', 'Pedal down ±20 %', 'Pedal ≥ 85 %', 'Melody on top'].map((t, i) => cell('th', t, i > 1 ? 'num' : '')));
+    head.append(...['Tempo', 'Date', 'Notes', '±10 %', '±20 %', 'Mistakes', 'Held ≥ 90 %', 'Pedal down ±10 %', 'Pedal ≥ 85 %', 'Melody on top'].map((t, i) => cell('th', t, i > 1 ? 'num' : '')));
     const body = table.createTBody();
     for (const r of shown) {
       const tr = body.insertRow();

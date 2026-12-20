@@ -91,8 +91,8 @@ npm test         # alignment, calibration, library and section tests (Node, no b
   change them. The top run at a bpm has the most within ±10 %, then ±20 %,
   then the fewest mistakes, then the earliest. Two more counts, not ranked:
   **Held ≥ 90 %** (notes played without pedal and not staccato, held at least
-  90 % of their written length), **Pedal down ±20 %** (written Ped. with the
-  pedal pressed within ±20 % of a beat, re-centered like the notes), **Pedal ≥ 85 %** (written pedal spans with
+  90 % of their written length), **Pedal down ±10 %** (written Ped. with the
+  pedal pressed within ±10 % of a beat, re-centered like the notes), **Pedal ≥ 85 %** (written pedal spans with
   the pedal down for at least 85 % of the span, Ped. to its lift) and **Melody
   on top** (notes played together, one of them in the right hand, where the
   highest was louder than all the others). Each run keeps its recording (about
