@@ -28,6 +28,8 @@ export type HighScoreRun = {
   chords?: number;        // …out of this many
   pedalHeld?: number;     // written pedal spans held down ≥ 85 % of the span (Ped. to its lift)
   pedalSpans?: number;    // …out of this many: the spans the score lifts
+  pedalOnTime?: number;   // written Ped. with the pedal down within ±20 % of a beat (re-centered)
+  pedalDowns?: number;    // …out of this many
   // The run itself, so every count can be worked out again later. Missing
   // from runs kept before 2026-12-20's change.
   run?: SavedRun;
@@ -45,13 +47,24 @@ export type SavedRun = {
 
 export type RunCounts = Pick<HighScoreRun,
   'total' | 'within10' | 'within20' | 'mistakes' | 'offsetMs' | 'held90' | 'unpedalled' | 'onTop' | 'chords'
-  | 'pedalHeld' | 'pedalSpans'>;
+  | 'pedalHeld' | 'pedalSpans' | 'pedalOnTime' | 'pedalDowns'>;
 
 export const PEDAL_HELD_PCT = 85;
 
 // The written pedal spans that end in a lift, and how many of them the pedal
 // was down for at least 85 % of. A span never pressed counts as not held; one
 // still down when the run ended, as held.
+export const PEDAL_DOWN_WITHIN = 0.2;
+
+// Every written Ped., and how many the pedal went down for within ±20 % of a
+// beat, re-centered like the notes (biasMs: the run's offset, real ms). A Ped.
+// never pressed counts as not on time.
+export function pedalDownCounts(pedals: PlayedPedal[], biasMs: number, speed: number) {
+  const onTime = pedals.filter((p) => p.deltaMs !== undefined
+    && Math.abs(p.deltaMs - biasMs) <= (PEDAL_DOWN_WITHIN * p.mark.beatMs) / speed);
+  return { pedalOnTime: onTime.length, pedalDowns: pedals.length };
+}
+
 export function pedalCounts(pedals: PlayedPedal[]) {
   const spans = pedals.filter((p) => p.end);
   const held = spans.filter((p) => p.atMs !== undefined
@@ -110,6 +123,7 @@ export function scoreRun(
     ...heldCounts(twenty.a.notes),
     ...voicingCounts(twenty.a.notes),
     ...pedalCounts(twenty.a.pedals),
+    ...pedalDownCounts(twenty.a.pedals, biasMs, speed),
   };
 }
 
