@@ -112,8 +112,11 @@ body {
 .wait-feedback { margin: 0 1rem .5rem; font-weight: 600; min-height: 1.6em; }
 .wait-feedback.wrong { color: var(--wrong); }
 
-/* Verovio wraps bars to this width; the page scrolls vertically only. */
-.score { overflow-x: hidden; position: relative; }
+/* Verovio wraps bars to this width; the page scrolls vertically only. `clip`, not
+   `hidden`: that allows a vertical scrollbar here, and at a fractional display
+   scale 1px of rounding shows it, which narrows the score, which re-flows it,
+   which hides it again, for ever. */
+.score { overflow: clip; position: relative; }
 
 /* Tempo-mode indicator: a subtle fill over the whole bar being played. */
 .bar-highlight {
